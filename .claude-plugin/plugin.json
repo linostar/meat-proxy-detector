@@ -9,6 +9,7 @@
   "repository": "https://github.com/linostar/meat-proxy-detector",
   "documentationUrl": "https://github.com/linostar/meat-proxy-detector#readme",
   "supportUrl": "https://github.com/linostar/meat-proxy-detector/issues",
+  "privacyPolicyUrl": "https://github.com/linostar/meat-proxy-detector/blob/main/PRIVACY.md",
   "license": "MIT",
   "keywords": ["prompting", "self-assessment", "human-in-the-loop", "analytics", "productivity"]
 }

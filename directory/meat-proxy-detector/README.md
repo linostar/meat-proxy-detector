@@ -35,6 +35,8 @@ Other parameters: `--since YYYY-MM-DD`, `--until YYYY-MM-DD`, `--sample N` (defa
 
 Reports contain parts of your prompts. Do not share them without a review. The share card contains only scores, dates and the prompt count.
 
+Privacy policy: https://github.com/linostar/meat-proxy-detector/blob/main/PRIVACY.md
+
 ## Requirements
 
 Claude Code and Python 3.9 or later.

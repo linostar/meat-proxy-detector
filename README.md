@@ -144,6 +144,8 @@ Reports go to `~/.claude/meat-proxy-detector-reports/<timestamp>/` (`data.json`,
 
 All processing is local. The plugin makes no network requests and has no telemetry. The reports contain parts of your prompts. Do not share them without a review. The share card and the share text contain only scores, dates and the prompt count. The only data that leaves your machine is the prompt samples that Claude reads during the judge step, in your normal Claude Code session. With `--quick`, no prompt samples go to Claude.
 
+The full privacy policy is in [PRIVACY.md](PRIVACY.md).
+
 ## Limits
 
 - **Small samples are noisy.** With fewer than about 50 prompts, the scores are not stable. Use `--days 30` or more.
