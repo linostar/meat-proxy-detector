@@ -1,8 +1,8 @@
 # Are you a meat proxy?
 
-A Claude Code skill that answers one question: **are you directing your AI agent, or only relaying messages to it?**
+A skill for Claude Code, Codex, Cursor and Antigravity that answers one question: **are you directing your AI agent, or only relaying messages to it?**
 
-A *meat proxy* is a human who only passes messages between the AI and the world. A meat proxy pastes tasks and errors, types "continue", accepts every default, and adds no judgment. The skill reads your saved Claude Code sessions and scores how much real value your prompts add.
+A *meat proxy* is a human who only passes messages between the AI and the world. A meat proxy pastes tasks and errors, types "continue", accepts every default, and adds no judgment. The skill reads your saved Claude Code and Codex sessions and scores how much real value your prompts add.
 
 ```
 /plugin install meat-proxy-detector --marketplace linostar/meat-proxy-detector
@@ -61,7 +61,7 @@ MEAT-PROXY SCORE   28/100  [######..............]  Co-pilot  (100 = fully a meat
 ## How it works
 
 ```
-saved sessions (*.jsonl) ──► script: extract ──► data.json ──► Claude: judge samples ──► judgments.json
+saved sessions (*.jsonl) ──► script: extract ──► data.json ──► agent: judge samples ───► judgments.json
                                                      │                                       │
                                                      └──────────► script: report ◄───────────┘
                                                                      │
@@ -71,8 +71,8 @@ saved sessions (*.jsonl) ──► script: extract ──► data.json ──►
 1. **Extract (script).** The script reads the session files that Claude Code (`~/.claude/projects/`) and Codex (`~/.codex/sessions/`) already save. It keeps only your real prompts; for Codex it skips agent-spawned threads. It skips system messages, agent messages, task notifications and compaction summaries. It finds:
    - rubber stamps, repeats and bare pastes,
    - interrupts and tool rejections, and whether a reason or a new direction followed,
-   - your answers to Claude's multiple-choice questions: default picks, custom answers and notes.
-2. **Judge (Claude).** Claude reads up to 150 sampled prompts, each with the end of the AI message before it. It scores the judgment metrics against a fixed rubric (see `SKILL.md`).
+   - your answers to the AI's multiple-choice questions: default picks, custom answers and notes.
+2. **Judge (the agent).** The agent that runs the skill (Claude in Claude Code, or the model in Codex, Cursor or Antigravity) reads up to 150 sampled prompts, each with the end of the AI message before it. It scores the judgment metrics against a fixed rubric (see `SKILL.md`).
 3. **Report (script).** The script merges the scores and prints the table. It also writes the HTML report.
 
 **No hooks.** The skill does not install or use hooks. It only runs when you call it.
@@ -131,7 +131,7 @@ Outside Claude Code, reports go to `~/.meat-proxy-detector/reports/`. Codex's de
 | Edition | Where | How it computes |
 |---|---|---|
 | **Script edition** (this marketplace and npx) | Repo root | A shipped, tested Python script. Exact and fast from the first run. |
-| **Directory edition** (Anthropic's plugin directory) | `directory/meat-proxy-detector/` | Ships no executable code. On the first run, Claude builds the engine from a written spec and test cases, proves it, and caches it. The results are the same as the script edition. |
+| **Directory edition** (Anthropic's plugin directory) | `directory/meat-proxy-detector/` | Ships no executable code. On the first run, the agent builds the engine from a written spec and test cases, proves it, and caches it. The results are the same as the script edition. |
 
 Both editions use the same rules, scores, report and card.
 
@@ -153,19 +153,19 @@ You can also ask in plain words, for example "am I a meat proxy?".
 
 | Parameter | Default | Effect |
 |---|---|---|
-| `--quick` | off | Scores only the automatic metrics, in a few seconds, with no LLM judging and no prompt samples sent to Claude. Use it for a fast first look. Quick scores have their own trend, separate from full runs. |
+| `--quick` | off | Scores only the automatic metrics, in a few seconds, with no LLM judging and no prompt samples sent to the agent. Use it for a fast first look. Quick scores have their own trend, separate from full runs. |
 | `--source all\|claude\|codex` | `all` | Which agents' history to read |
 | `--days N` | `7` | Scores the last N days |
 | `--since YYYY-MM-DD` | — | Start date (inclusive). If you give it, `--days` is ignored. |
 | `--until YYYY-MM-DD` | today | End date (inclusive) |
 | `--project TEXT` | all | Scores only projects whose folder name contains TEXT |
-| `--sample N` | `150` | The maximum number of prompts that Claude judges. A larger N gives more accuracy and uses more tokens. |
+| `--sample N` | `150` | The maximum number of prompts that the agent judges. A larger N gives more accuracy and uses more tokens. |
 
-Reports go to `~/.claude/meat-proxy-detector-reports/<timestamp>/` (`data.json`, `judgments.json`, `report.html`, `card.svg`). Each run is also added to `~/.claude/meat-proxy-detector-reports/history.jsonl`, which gives the trend. A run is compared only with earlier runs that have the same `--project` value and the same mode (quick or full).
+Reports go to `<reports>/<timestamp>/` (`data.json`, `judgments.json`, `report.html`, `card.svg`). `<reports>` is `~/.claude/meat-proxy-detector-reports` in Claude Code and `~/.meat-proxy-detector/reports` in other agents. Each run is also added to `<reports>/history.jsonl`, which gives the trend. A run is compared only with earlier runs that have the same `--project`, the same `--source` and the same mode (quick or full).
 
 ## Privacy
 
-All processing is local. The plugin makes no network requests and has no telemetry. The reports contain parts of your prompts. Do not share them without a review. The share card and the share text contain only scores, dates and the prompt count. The only data that leaves your machine is the prompt samples that Claude reads during the judge step, in your normal Claude Code session. With `--quick`, no prompt samples go to Claude.
+All processing is local. The plugin makes no network requests and has no telemetry. The reports contain parts of your prompts. Do not share them without a review. The share card and the share text contain only scores, dates and the prompt count. The only data that leaves your machine is the prompt samples that the agent reads during the judge step, in your normal session with that agent. With `--quick`, no prompt samples go to the agent.
 
 The full privacy policy is in [PRIVACY.md](PRIVACY.md).
 
@@ -205,6 +205,9 @@ directory/meat-proxy-detector/   # directory edition: a separate plugin, no scri
     references/spec.md, test-cases.md
     references/report-template.md   # HTML report template, as Markdown
     assets/card-template.svg
+tools/
+  build_templates.py    # builds the directory edition's templates from the script
+  gen_test_cases.py     # builds references/test-cases.md from the script
 ```
 
 When you change the script's rules or output, update `directory/.../references/spec.md`, then run `python3 tools/build_templates.py` and `python3 tools/gen_test_cases.py skills/meat-proxy-detector/scripts/meat_proxy_detector.py directory/meat-proxy-detector/skills/meat-proxy-detector/references/test-cases.md`, and increase the version. Both editions then stay the same.
