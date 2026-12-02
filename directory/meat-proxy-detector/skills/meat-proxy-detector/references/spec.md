@@ -1,4 +1,4 @@
-# Engine specification (spec version 1.2.1)
+# Engine specification (spec version 1.2.2)
 
 This is the exact specification of the analysis engine. Claude implements it at run time as a Python 3.9+ program that uses only the standard library. The implementation must pass every case in `test-cases.md` before it reports any number.
 

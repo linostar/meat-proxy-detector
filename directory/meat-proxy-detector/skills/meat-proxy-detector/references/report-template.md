@@ -41,7 +41,8 @@ td{height:64px} .num{text-align:right;font-variant-numeric:tabular-nums} .ctr{te
 .trend{margin-top:10px;font-weight:600;font-size:13px} .trend.good{color:#15803d} .trend.bad{color:#b91c1c} .spark{display:block;margin-top:6px}
 .share{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start} .cardwrap svg{width:100%;height:auto;border-radius:8px;display:block;border:1px solid var(--line)}
 .btn{font:600 13px/1 inherit;padding:10px 14px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}
-.btn.ghost{background:transparent;color:var(--accent)} a.btn{display:inline-block;text-decoration:none} .social{margin-top:10px} .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn.ghost{background:transparent;color:var(--accent)} a.btn{text-decoration:none}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px} .actions .btn{display:flex;align-items:center;justify-content:center;height:42px;width:100%;text-align:center;box-sizing:border-box} .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sharetext{margin:12px 0 0;padding:10px 12px;border:1px dashed var(--line);border-radius:8px;font-size:13px}
 @media (max-width:760px){.share{grid-template-columns:1fr}}
 .trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--head) 45%,transparent)}
@@ -66,8 +67,8 @@ ol{margin:0;padding-left:20px} ol li{padding:6px 0;border-bottom:1px solid var(-
 {{TIPS_CARD}}
 <div class=card><h2>Share your score</h2><div class=share><div class=cardwrap id=card>{{CARD_SVG}}</div>
 <div class=shareside><p class=why>The card shows only scores: no prompt text.</p>
-<button type=button class=btn id=dl>Download PNG</button> <button type=button class="btn ghost" id=cp>Copy share text</button>
-<div class=social><a class="btn ghost" id=sx href="{{X_URL}}" target=_blank rel="noopener noreferrer">Share on X</a> <a class="btn ghost" id=sli href="{{LINKEDIN_URL}}" target=_blank rel="noopener noreferrer">Share on LinkedIn</a></div>
+<div class=actions><button type=button class=btn id=dl>Download PNG</button><button type=button class="btn ghost" id=cp>Copy share text</button>
+<a class="btn ghost" id=sx href="{{X_URL}}" target=_blank rel="noopener noreferrer">Share on X</a><a class="btn ghost" id=sli href="{{LINKEDIN_URL}}" target=_blank rel="noopener noreferrer">Share on LinkedIn</a></div>
 <p class=sharetext id=st>{{SHARE_TEXT}}</p>
 <p class=why>Download the PNG first, then attach it to your post. Share on LinkedIn copies the share text, so you can paste it.</p></div></div></div>
 <div class=card><h2>By agent · automatic signals</h2><div class=tw><table>
