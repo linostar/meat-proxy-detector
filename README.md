@@ -99,6 +99,8 @@ Start a new session so that Claude Code loads the skill.
 | Update | `/plugin update meat-proxy-detector` |
 | Uninstall | `/plugin uninstall meat-proxy-detector` |
 
+Or install it with the [skills CLI](https://skills.sh): `npx skills add linostar/meat-proxy-detector`. This gives a standalone copy, which you update with `npx skills update`, not `/plugin update`.
+
 The plugin adds 1 skill, with no hooks, agents or MCP servers. It adds about 130 tokens to each session (the skill description), plus about 1.3k tokens each time you run it.
 
 **Requirements:** Claude Code and Python 3.9+. The script uses only the Python standard library.
