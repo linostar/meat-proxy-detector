@@ -1,0 +1,151 @@
+# Are you a meat proxy?
+
+A Claude Code skill that answers one question: **are you directing your AI agent, or only relaying messages to it?**
+
+A *meat proxy* is a human who only passes messages between the AI and the world. A meat proxy pastes tasks and errors, types "continue", accepts every default, and adds no judgment. The skill reads your saved Claude Code sessions and scores how much real value your prompts add.
+
+## Output
+
+- An overall **meat-proxy score** from 0 to 100. **100 = fully a meat proxy**, 0 = not a meat proxy at all.
+- 10 **metric scores** from 0 to 100. For these, **higher = better human input**.
+- A terminal table and an HTML report. The report has a summary, KPI tiles, metric explanations, prompt samples and a breakdown by project.
+
+```
+MEAT-PROXY SCORE   28/100  [######..............]  Co-pilot  (100 = fully a meat proxy)
+
+| Metric                         |  Wt | Score |                      | Source |
+|--------------------------------|-----|-------|----------------------|--------|
+| Intent clarity                 |  10 |    65 | #############....... | llm    |
+| Feedback specificity           |  14 |    80 | ################.... | llm    |
+| ...                            |     |       |                      |        |
+```
+
+### Bands
+
+| Meat-proxy score | Band | Meaning |
+|---|---|---|
+| 0–20 | Pilot | You direct the work, check the results and make the decisions |
+| 21–40 | Co-pilot | You add real context and corrections, with some gaps |
+| 41–60 | Passenger | You set the goal. The AI makes most of the choices. |
+| 61–100 | Meat proxy | You approve and relay. The AI drives. |
+
+## Metrics
+
+| Metric | Weight | Source | Measures |
+|---|---|---|---|
+| Intent clarity | 10 | LLM | Prompts state the goal, scope and done-criteria |
+| Context contribution | 12 | LLM | You add facts the agent cannot find itself: business rules, constraints, preferences, history |
+| Own words vs. relay | 8 | Auto | Pastes (logs, tickets, errors) come with 12+ of your own words |
+| Feedback specificity | 14 | LLM | Corrections name what is wrong, where, and why |
+| Decision ownership | 14 | Blend | Real choices with reasons, not "you decide" or always the "(Recommended)" option |
+| Steering / course correction | 10 | Blend | Interrupts and rejections are followed by a new direction |
+| Critical verification | 12 | LLM | You challenge claims, ask for proof and catch AI errors |
+| Rubber-stamp avoidance | 6 | Auto | Few content-free prompts ("ok", "go", accepted autosuggestions). The first 10% are free. |
+| Loop / repetition avoidance | 6 | Auto | Few near-identical repeats or "still broken" prompts with no new information |
+| Scope control | 8 | LLM | You split work into steps and stop scope creep |
+
+**Meat-proxy score** = 100 − weighted mean of the metric scores. A metric with no data (N/A) is left out, and the remaining weights are recalculated.
+
+## How it works
+
+```
+saved sessions (*.jsonl) ──► script: extract ──► data.json ──► Claude: judge samples ──► judgments.json
+                                                     │                                       │
+                                                     └──────────► script: report ◄───────────┘
+                                                                     │
+                                                       terminal table + report.html
+```
+
+1. **Extract (script).** The script reads the session files that Claude Code already saves in `~/.claude/projects/`. It keeps only your real prompts. It skips system messages, agent messages, task notifications and compaction summaries. It finds:
+   - rubber stamps, repeats and bare pastes,
+   - interrupts and tool rejections, and whether a reason or a new direction followed,
+   - your answers to Claude's multiple-choice questions: default picks, custom answers and notes.
+2. **Judge (Claude).** Claude reads up to 150 sampled prompts, each with the end of the AI message before it. It scores the judgment metrics against a fixed rubric (see `SKILL.md`).
+3. **Report (script).** The script merges the scores and prints the table. It also writes the HTML report.
+
+**No hooks.** The skill does not install or use hooks. It only runs when you call it.
+
+## Install
+
+In Claude Code, run:
+
+```
+/plugin install meat-proxy-detector --marketplace linostar/meat-proxy-detector
+```
+
+On Claude Code versions before 2.1.275, use 2 steps:
+
+```
+/plugin marketplace add linostar/meat-proxy-detector
+/plugin install meat-proxy-detector@meat-proxy-detector
+```
+
+Start a new session so that Claude Code loads the skill.
+
+| Task | Command |
+|---|---|
+| Update | `/plugin update meat-proxy-detector` |
+| Uninstall | `/plugin uninstall meat-proxy-detector` |
+
+The plugin adds 1 skill, with no hooks, agents or MCP servers. It adds about 130 tokens to each session (the skill description), plus about 1.3k tokens each time you run it.
+
+**Requirements:** Claude Code and Python 3.9+. The script uses only the Python standard library.
+
+## Usage
+
+```
+/meat-proxy-detector                                   # all projects, last 7 days
+/meat-proxy-detector --days 30
+/meat-proxy-detector --since 2026-11-01 --until 2026-11-30
+/meat-proxy-detector --project my-app --days 90
+/meat-proxy-detector --days 90 --sample 300
+```
+
+The full plugin form, `/meat-proxy-detector:meat-proxy-detector`, also works. The autocomplete menu shows only the full form. Use the full form if another skill or command named `meat-proxy-detector` is installed.
+
+You can also ask in plain words, for example "am I a meat proxy?".
+
+| Parameter | Default | Effect |
+|---|---|---|
+| `--days N` | `7` | Scores the last N days |
+| `--since YYYY-MM-DD` | — | Start date (inclusive). If you give it, `--days` is ignored. |
+| `--until YYYY-MM-DD` | today | End date (inclusive) |
+| `--project TEXT` | all | Scores only projects whose folder name contains TEXT |
+| `--sample N` | `150` | The maximum number of prompts that Claude judges. A larger N gives more accuracy and uses more tokens. |
+
+Reports go to `~/.claude/meat-proxy-detector-reports/<timestamp>/` (`data.json`, `judgments.json`, `report.html`).
+
+## Privacy
+
+All processing is local. The reports contain parts of your prompts. Do not share them without a review. The only data that leaves your machine is the prompt samples that Claude reads during the judge step, in your normal Claude Code session.
+
+## Limits
+
+- **Small samples are noisy.** With fewer than about 50 prompts, the scores are not stable. Use `--days 30` or more.
+- **The judgment metrics are LLM-scored.** Two runs on the same data can differ by a few points.
+- **Accepted autosuggestions count as rubber stamps,** even when you read and agreed with them. The AI wrote the text.
+- **The score measures your input, not the result.** A good AI with a passive user can still deliver good work.
+
+## Development
+
+```bash
+python3 skills/meat-proxy-detector/scripts/meat_proxy_detector.py selftest
+claude plugin validate .
+```
+
+To test a local copy before you push, add the folder as a marketplace: `/plugin marketplace add ./meat-proxy-detector`.
+
+### Layout
+
+```
+.claude-plugin/
+  marketplace.json      # this repo is its own marketplace
+  plugin.json           # plugin manifest
+skills/meat-proxy-detector/
+  SKILL.md              # steps, metrics and scoring rubric for Claude
+  scripts/meat_proxy_detector.py   # extract / report / selftest
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

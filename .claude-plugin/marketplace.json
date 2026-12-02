@@ -1,0 +1,16 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "meat-proxy-detector",
+  "description": "Marketplace for the meat-proxy-detector plugin.",
+  "owner": { "name": "Anas El Husseini", "url": "https://github.com/linostar" },
+  "plugins": [
+    {
+      "name": "meat-proxy-detector",
+      "description": "Are you a meat proxy? Scores how much real value you add to your Claude Code sessions.",
+      "version": "1.0.0",
+      "source": "./",
+      "category": "productivity",
+      "homepage": "https://github.com/linostar/meat-proxy-detector"
+    }
+  ]
+}

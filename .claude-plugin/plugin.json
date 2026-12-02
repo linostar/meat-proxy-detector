@@ -1,0 +1,10 @@
+{
+  "name": "meat-proxy-detector",
+  "description": "Are you a meat proxy? Scores how much real value you add to your Claude Code sessions: overall 0-100 meat-proxy score, 10 metric scores, terminal table and HTML report.",
+  "version": "1.0.0",
+  "author": { "name": "Anas El Husseini", "url": "https://github.com/linostar" },
+  "homepage": "https://github.com/linostar/meat-proxy-detector",
+  "repository": "https://github.com/linostar/meat-proxy-detector",
+  "license": "MIT",
+  "keywords": ["prompting", "self-assessment", "human-in-the-loop", "analytics"]
+}

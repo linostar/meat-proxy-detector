@@ -1,0 +1,420 @@
+#!/usr/bin/env python3
+"""Are you a meat proxy? -- extract human-prompt signals from Claude Code transcripts and render a report.
+
+  extract  -> JSON with auto-scored metrics + prompt samples for Claude to judge
+  report   -> merge Claude's judgments, print terminal table, write HTML
+  selftest -> run classifier checks
+"""
+import argparse, datetime as dt, difflib, glob, html, json, os, random, re, sys
+
+CFG = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+
+# name -> (label, weight, kind)  kind: auto | llm | blend
+METRICS = {
+    "intent_clarity":       ("Intent clarity", 10, "llm"),
+    "context_contribution": ("Context contribution", 12, "llm"),
+    "own_words":            ("Own words vs. relay", 8, "auto"),
+    "feedback_specificity": ("Feedback specificity", 14, "llm"),
+    "decision_ownership":   ("Decision ownership", 14, "blend"),
+    "steering":             ("Steering / course correction", 10, "blend"),
+    "verification":         ("Critical verification", 12, "llm"),
+    "rubber_stamp":         ("Rubber-stamp avoidance", 6, "auto"),
+    "repetition":           ("Loop / repetition avoidance", 6, "auto"),
+    "scope_control":        ("Scope control", 8, "llm"),
+}
+
+RUBBER = re.compile(r"^\s*(ok(ay)?|k|y(es|ep|eah|up)?|sure|go( ahead| on)?|continue|proceed|next|do it|keep going|"
+                    r"carry on|lgtm|sounds good|perfect|great|nice|cool|thanks?|ty|fine|approved?|run (it|game|tests?)|"
+                    r"what'?s next\??|then\??)[\s.!,]*(please|pls|thanks)?[\s.!]*$", re.I)
+REPEAT = re.compile(r"^\s*(still|again|same|try again|doesn'?t work|not working|it'?s broken|broken|nope|wrong)\b", re.I)
+DELEGATE = re.compile(r"\b(you decide|up to you|your call|whatever you (think|want|prefer)|dealer'?s choice|"
+                      r"i don'?t care|surprise me|you choose|you pick|doesn'?t matter)\b", re.I)
+PASTE = re.compile(r"<pasted_content[^>]*>.*?</pasted_content>|```.*?```", re.S)
+SKIP_PREFIX = ("<local-command", "<task-notification", "<system-reminder", "Caveat:", "Another Claude session",
+               "<bash-input", "<teammate-message", "<bash-stdout", "<bash-stderr", "Base directory for this skill",
+               "This session is being continued from a previous conversation")
+
+
+def words(s):
+    return re.findall(r"[A-Za-z0-9']+", s)
+
+
+def split_paste(text):
+    """-> (own_text, pasted_line_count)"""
+    pasted = PASTE.findall(text)
+    return PASTE.sub(" [PASTE] ", text).strip(), sum(p.count("\n") + 1 for p in pasted)
+
+
+def human_text(d):
+    """Return the human prompt text of a transcript entry, '' if not human, or None for interrupts."""
+    if d.get("type") != "user" or d.get("isMeta") or d.get("isSidechain") or d.get("isCompactSummary"):
+        return ""
+    o = d.get("origin")
+    if isinstance(o, dict) and o.get("kind") != "human":
+        return ""
+    c = d.get("message", {}).get("content")
+    if isinstance(c, list):
+        if any(b.get("type") == "tool_result" for b in c):
+            return ""
+        c = "\n".join(b.get("text", "") for b in c if b.get("type") == "text")
+    if not isinstance(c, str):
+        return ""
+    c = c.strip()
+    if c.startswith("[Request interrupted by user"):
+        return None
+    if "<command-name>" in c:
+        m = re.search(r"<command-args>(.*?)</command-args>", c, re.S)
+        return m.group(1).strip() if m else ""
+    if c.startswith(SKIP_PREFIX) or "This session is being continued from a previous conversation" in c[:400]:
+        return ""
+    return c
+
+
+def classify(text, prev_text, source):
+    own, paste_lines = split_paste(text)
+    w = words(own.replace("[PASTE]", ""))
+    flags = []
+    if source == "suggestion_accepted" or (len(w) <= 5 and RUBBER.match(own)):
+        flags.append("rubber")
+    if prev_text and len(text) > 10 and difflib.SequenceMatcher(None, text, prev_text).ratio() >= 0.85:
+        flags.append("repeat")
+    elif len(w) <= 8 and REPEAT.match(own):
+        flags.append("repeat")
+    if paste_lines:
+        flags.append("paste")
+        if len(w) < 12:
+            flags.append("bare_paste")
+    if DELEGATE.search(own):
+        flags.append("delegate")
+    return own, paste_lines, flags
+
+
+def clamp(x):
+    return max(0, min(100, round(x)))
+
+
+def load(args):
+    since = dt.datetime.fromisoformat(args.since) if args.since else dt.datetime.now() - dt.timedelta(days=args.days)
+    until = dt.datetime.fromisoformat(args.until) + dt.timedelta(days=1) if args.until else dt.datetime.now() + dt.timedelta(days=1)
+    prompts, auq, steer = [], [], {"interrupts": 0, "interrupt_redirects": 0, "rejections": 0, "rejection_reasons": 0}
+    sessions = set()
+    for f in glob.glob(os.path.join(CFG, "projects", "*", "*.jsonl")):
+        if os.path.getmtime(f) < since.timestamp():
+            continue
+        project = os.path.basename(os.path.dirname(f)).replace("-Users-", "/").split("-projects-")[-1]
+        if args.project and args.project.lower() not in project.lower():
+            continue
+        prev, last_asst, pending_interrupt = "", "", False
+        for line in open(f, errors="replace"):
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            ts = d.get("timestamp")
+            if not ts:
+                continue
+            t = dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().replace(tzinfo=None)
+            if not (since <= t < until) or d.get("isSidechain"):
+                continue
+            if d.get("type") == "assistant":
+                c = d.get("message", {}).get("content")
+                txt = " ".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text") if isinstance(c, list) else ""
+                if txt.strip():
+                    last_asst = txt.strip()
+                continue
+            r = d.get("toolUseResult")
+            if isinstance(r, dict) and isinstance(r.get("answers"), dict):
+                opts = {q["question"]: [o["label"] for o in q.get("options", [])] for q in r.get("questions", [])}
+                for q, a in r["answers"].items():
+                    labels = opts.get(q, [])
+                    custom = bool(labels) and a not in labels and any(x not in labels for x in a.split(", "))
+                    note = (r.get("annotations") or {}).get(q, {}).get("notes", "")
+                    auq.append({"q": q[:160], "a": a[:200], "recommended": "(rec" in a.lower(),
+                                "custom": custom, "note": note[:200]})
+            c = d.get("message", {}).get("content") if d.get("type") == "user" else None
+            if isinstance(c, list):
+                for b in c:
+                    if b.get("type") == "tool_result":
+                        bt = b.get("content")
+                        bt = bt if isinstance(bt, str) else json.dumps(bt)
+                        if bt.startswith("The user doesn't want to proceed"):
+                            steer["rejections"] += 1
+                            if "the user said:" in bt:
+                                steer["rejection_reasons"] += 1
+            h = human_text(d)
+            if h is None:
+                steer["interrupts"] += 1
+                pending_interrupt = True
+                continue
+            if not h:
+                continue
+            sessions.add(d.get("sessionId"))
+            own, pl, flags = classify(h, prev, d.get("promptSource"))
+            if pending_interrupt and len(words(own)) >= 5:
+                steer["interrupt_redirects"] += 1
+            pending_interrupt = False
+            prompts.append({"project": project, "session": (d.get("sessionId") or "")[:8], "ts": t.isoformat(timespec="minutes"),
+                            "prev_ai": last_asst[-280:], "text": own[:600], "paste_lines": pl, "words": len(words(own)), "flags": flags})
+            prev = h
+    prompts.sort(key=lambda p: p["ts"])
+    for i, p in enumerate(prompts):
+        p["id"] = f"p{i}"
+    return since, until, prompts, auq, steer, sessions
+
+
+def auto_scores(prompts, auq, steer):
+    n = len(prompts) or 1
+    rate = lambda f: sum(f in p["flags"] for p in prompts) / n
+    pasted = [p for p in prompts if "paste" in p["flags"]]
+    s = {
+        "own_words": clamp(100 * (1 - sum("bare_paste" in p["flags"] for p in pasted) / len(pasted))) if pasted else None,
+        "rubber_stamp": clamp(100 - max(0, rate("rubber") - 0.10) * 250),
+        "repetition": clamp(100 - rate("repeat") * 400),
+    }
+    if auq:
+        # ponytail: fixed per-answer weights; a default pick can still be a considered choice -> the LLM half corrects it
+        own = sum(1.0 if a["custom"] or a["note"] else 0.3 if a["recommended"] else 0.7 for a in auq) / len(auq)
+        s["decision_ownership"] = clamp(100 * own - 200 * rate("delegate"))
+    else:
+        s["decision_ownership"] = clamp(70 - 200 * rate("delegate")) if any("delegate" in p["flags"] for p in prompts) else None
+    ev = steer["interrupts"] + steer["rejections"]
+    s["steering"] = clamp(100 * (steer["interrupt_redirects"] + steer["rejection_reasons"]) / ev) if ev else None
+    return s
+
+
+def sample(prompts, k):
+    if len(prompts) <= k:
+        return prompts
+    flagged = [p for p in prompts if p["flags"]]
+    rest = [p for p in prompts if not p["flags"]]
+    random.Random(42).shuffle(flagged), random.Random(7).shuffle(rest)
+    pick = flagged[: k // 2]
+    pick += rest[: k - len(pick)]
+    pick += flagged[k // 2: k // 2 + k - len(pick)]
+    return sorted(pick, key=lambda p: p["ts"])
+
+
+def cmd_extract(args):
+    since, until, prompts, auq, steer, sessions = load(args)
+    by_proj = {}
+    for p in prompts:
+        b = by_proj.setdefault(p["project"], {"prompts": 0, "rubber": 0, "repeat": 0, "bare_paste": 0})
+        b["prompts"] += 1
+        for f in ("rubber", "repeat", "bare_paste"):
+            b[f] += f in p["flags"]
+    out = {
+        "range": [since.date().isoformat(), (until - dt.timedelta(days=1)).date().isoformat()],
+        "filter_project": args.project, "sessions": len(sessions), "prompt_count": len(prompts),
+        "flag_counts": {f: sum(f in p["flags"] for p in prompts) for f in ("rubber", "repeat", "paste", "bare_paste", "delegate")},
+        "steering_events": steer, "auq_count": len(auq),
+        "auq_recommended": sum(a["recommended"] for a in auq), "auq_custom_or_note": sum(a["custom"] or bool(a["note"]) for a in auq),
+        "auto": auto_scores(prompts, auq, steer), "by_project": by_proj,
+        "auq": auq[-60:], "samples": sample(prompts, args.sample),
+    }
+    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+    json.dump(out, open(args.out, "w"), indent=1)
+    print(f"{len(prompts)} prompts, {len(sessions)} sessions, {len(out['samples'])} sampled -> {args.out}")
+
+
+def merge(data, judg):
+    final = {}
+    for k, (_, _, kind) in METRICS.items():
+        a, j = data["auto"].get(k), (judg.get(k) or {}).get("score")
+        if kind == "auto":
+            v = a
+        elif kind == "llm":
+            v = j
+        else:
+            v = round((a + j) / 2) if a is not None and j is not None else (a if j is None else j)
+        final[k] = v
+    got = {k: v for k, v in final.items() if v is not None}
+    w = sum(METRICS[k][1] for k in got)
+    # overall answers "Are you a meat proxy?": 100 = fully a proxy, so it is the inverse of the metric mean
+    overall = 100 - round(sum(METRICS[k][1] * v for k, v in got.items()) / w) if w else 0
+    return overall, final
+
+
+def verdict(score):
+    return ("Pilot" if score <= 20 else "Co-pilot" if score <= 40 else "Passenger" if score <= 60 else "Meat proxy")
+
+
+def bar(v, n=20):
+    return "-" * n if v is None else "#" * round(v / 100 * n) + "." * (n - round(v / 100 * n))
+
+
+def cmd_report(args):
+    data = json.load(open(args.data))
+    judg = json.load(open(args.judgments)) if args.judgments else {}
+    overall, final = merge(data, judg)
+    print(f"\nARE YOU A MEAT PROXY?  {data['range'][0]} .. {data['range'][1]}  "
+          f"({data['prompt_count']} prompts, {data['sessions']} sessions)\n")
+    print(f"MEAT-PROXY SCORE  {overall:>3}/100  [{bar(overall)}]  {verdict(overall)}  (100 = fully a meat proxy)\n")
+    print("Metric scores: higher = better human input.\n")
+    print(f"| {'Metric':<30} | {'Wt':>3} | {'Score':>5} | {'':20} | Source |")
+    print(f"|{'-'*32}|{'-'*5}|{'-'*7}|{'-'*22}|--------|")
+    for k, (label, wt, kind) in METRICS.items():
+        v = final[k]
+        print(f"| {label:<30} | {wt:>3} | {'N/A' if v is None else v:>5} | {bar(v)} | {kind:<6} |")
+    html_path = os.path.abspath(args.html)
+    os.makedirs(os.path.dirname(html_path), exist_ok=True)
+    open(html_path, "w").write(render_html(data, judg, overall, final))
+    print(f"\nHTML report: {html_path}")
+
+
+AUTO_WHY = {
+    "own_words": "Share of pasted content that comes with 12+ of your own words. N/A = no pastes in range.",
+    "rubber_stamp": "Penalises content-free prompts (ok, continue, accepted autosuggestions) above 10% of prompts.",
+    "repetition": "Penalises near-identical repeats and 'still broken' prompts with no new information.",
+}
+
+
+def render_html(data, judg, overall, final):
+    e = html.escape
+    rows = []
+    for k, (label, wt, kind) in METRICS.items():
+        v, j = final[k], judg.get(k) or {}
+        why = j.get("why") or AUTO_WHY.get(k, "")
+        exs = j.get("examples", [])[:3]
+        ev = (f"<details><summary>Prompt samples ({len(exs)})</summary><ul>"
+              + "".join(f"<li><code>{e(x)}</code></li>" for x in exs) + "</ul></details>") if exs else ""
+        rows.append(f"""<tr><td><div class=mname>{e(label)}</div><div class=why>{e(why)}</div>{ev}</td>
+<td class=num>{wt}</td><td class="num score" style="color:{color(v)}">{'N/A' if v is None else v}</td>
+<td><div class=track><div class=fill style="width:{v or 0}%;background:{color(v)}"></div></div></td>
+<td class=ctr><span class="pill {kind}">{"LLM" if kind == "llm" else kind.capitalize()}</span></td></tr>""")
+    proj = "".join(f"<tr><td class=trunc title='{e(p)}'>{e(p)}</td><td class=num>{b['prompts']}</td><td class=num>{pct(b['rubber'], b['prompts'])}</td>"
+                   f"<td class=num>{pct(b['repeat'], b['prompts'])}</td><td class=num>{b['bare_paste']}</td></tr>"
+                   for p, b in sorted(data["by_project"].items(), key=lambda x: -x[1]["prompts"]))
+    tips = "".join(f"<li>{e(t)}</li>" for t in judg.get("tips", []))
+    fc, st = data["flag_counts"], data["steering_events"]
+    kpis = [
+        (fc["rubber"], "Rubber-stamp prompts", "Prompts that add no new information: approvals of 5 words or fewer "
+         "(ok, go, lgtm, run game) or AI autosuggestions you accepted. The first 10% of prompts are free."),
+        (fc["repeat"], "Repeated prompts", "A prompt 85%+ identical to your previous one, or a short 'still broken' / "
+         "'try again' with no new information."),
+        (fc["bare_paste"], "Bare pastes", f"Pasted content (logs, tickets, code) with fewer than 12 of your own words: "
+         f"relayed with no hypothesis or what you tried. {fc['paste']} prompt(s) had pastes."),
+        (f"{data['auq_recommended']}/{data['auq_count']}", "Default picks / decisions", "Answers to Claude's multiple-choice "
+         "questions where you took the '(Recommended)' option, out of all answers. Custom answers and notes count as ownership."),
+        (st["interrupts"], "Interrupts", f"Times you stopped the AI mid-turn. Good when a new direction follows: "
+         f"{st['interrupt_redirects']} of {st['interrupts']} were followed by a prompt of 5+ words."),
+        (st["rejections"], "Tool rejections", f"Times you declined a tool call (edit, command). Good when you say why: "
+         f"{st['rejection_reasons']} of {st['rejections']} had a reason."),
+    ]
+    kpi = "".join(f"<div class=kpi><details class=info name=kpi-info><summary aria-label='About {e(l)}' title='About {e(l)}'>i</summary>"
+                  f"<div class=tip role=note>{e(t)}</div></details><div class=kv>{v}</div><div class=kl>{e(l)}</div></div>"
+                  for v, l, t in kpis)
+    bands = "".join(f"<div class=band><span>{n}</span><small>{r}</small></div>"
+                    for n, r in (("Pilot", "0–20"), ("Co-pilot", "21–40"), ("Passenger", "41–60"), ("Meat proxy", "61–100")))
+    sc = color(100 - overall)
+    meta = f"{data['range'][0]} → {data['range'][1]} · {data['prompt_count']} prompts · {data['sessions']} sessions" + \
+           (f" · project: {e(data['filter_project'])}" if data.get("filter_project") else "")
+    return f"""<!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Meat Proxy Report</title><style>
+:root{{--bg:#f4f6f9;--fg:#0f172a;--mut:#64748b;--card:#fff;--line:#d8dee8;--head:#f1f4f8;--track:#e8edf3;--brand:#1e293b;--brandfg:#f8fafc;--accent:#4f46e5;
+ --auto:#0e7490;--llm:#7c3aed;--blend:#b45309;--shadow:0 1px 2px rgba(15,23,42,.06),0 1px 8px rgba(15,23,42,.04)}}
+@media (prefers-color-scheme:dark){{:root:not([data-theme=light]){{--bg:#0b1120;--fg:#e2e8f0;--mut:#94a3b8;--card:#111a2e;--line:#26324a;--head:#16213a;
+ --track:#1f2a40;--brand:#0f172a;--brandfg:#e2e8f0;--accent:#818cf8;--auto:#22d3ee;--llm:#a78bfa;--blend:#fbbf24;--shadow:none}}}}
+*{{box-sizing:border-box}} body{{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}}
+header{{background:var(--brand);color:var(--brandfg);padding:22px 16px;border-bottom:3px solid var(--accent)}}
+header .in,main{{max-width:1040px;margin:auto}} header h1{{margin:0;font-size:22px;letter-spacing:-.01em}} header p{{margin:4px 0 0;opacity:.75;font-size:13px}}
+main{{padding:20px 16px 40px}} h2{{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 0 12px}}
+.card{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;margin-bottom:16px;box-shadow:var(--shadow)}}
+.hero{{display:grid;grid-template-columns:260px 1fr;gap:16px}} .hero .card{{margin:0;height:100%}}
+.big{{font-size:68px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}} .big small{{font-size:22px;color:var(--mut);font-weight:500}}
+.verdict{{display:inline-block;margin-top:10px;padding:3px 12px;border-radius:999px;font-weight:600;color:#fff}}
+.scale{{position:relative;margin:28px 0 6px}} .bands{{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:6px;overflow:hidden}}
+.band{{padding:8px;text-align:center;border-right:1px solid var(--line);background:var(--head)}} .band:last-child{{border-right:0}}
+.band span{{display:block;font-weight:600;font-size:13px}} .band small{{color:var(--mut)}}
+.marker{{position:absolute;top:-8px;width:4px;margin-left:-2px;height:calc(100% + 16px);background:var(--mk);border-radius:2px;box-shadow:0 0 0 2px var(--card)}} .marker:after{{content:attr(data-v);position:absolute;top:-22px;left:50%;transform:translateX(-50%);padding:1px 7px;border-radius:999px;background:var(--mk);color:#fff;font-size:11px;font-weight:700}}
+.kpis{{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:16px 0}}
+.kpi{{background:var(--card);border:1px solid var(--line);border-radius:10px;height:92px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:var(--shadow)}}
+.kpi{{position:relative}} .info summary{{position:absolute;top:10px;right:10px}}
+.info summary{{list-style:none;cursor:pointer;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--mut);color:var(--mut);
+ font:italic 700 12px/17px Georgia,serif;text-align:center;user-select:none}} .info summary::-webkit-details-marker{{display:none}}
+.info summary:hover,.info[open] summary{{border-color:var(--accent);color:#fff;background:var(--accent)}}
+.info summary:focus-visible{{outline:2px solid var(--accent);outline-offset:2px}}
+.tip{{position:absolute;z-index:10;top:36px;left:0;width:260px;max-width:calc(100vw - 32px);padding:10px 12px;background:var(--brand);color:var(--brandfg);
+ border-radius:8px;font-size:12px;line-height:1.45;box-shadow:0 6px 20px rgba(15,23,42,.25)}}
+.kpi:nth-child(n+4) .tip{{left:auto;right:0}}
+@media (max-width:760px){{.kpi .tip{{left:0;right:auto}} .kpi:nth-child(even) .tip{{left:auto;right:0}}}}
+.kv{{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}} .kl{{color:var(--mut);font-size:12px;line-height:1.3}}
+.tw{{overflow-x:auto}} table{{width:100%;min-width:640px;border-collapse:collapse;table-layout:fixed;border:1px solid var(--line)}}
+th,td{{border:1px solid var(--line);padding:10px 12px;vertical-align:middle;text-align:left}} th{{background:var(--head);font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);height:40px}}
+td{{height:64px}} .num{{text-align:right;font-variant-numeric:tabular-nums}} .ctr{{text-align:center}} .score{{font-weight:700;font-size:16px}}
+.trunc{{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}} tbody tr:nth-child(even) td{{background:color-mix(in srgb,var(--head) 45%,transparent)}}
+.mname{{font-weight:600}} .why{{color:var(--mut);font-size:13px;margin-top:2px}}
+details{{margin-top:6px;font-size:12px}} summary{{cursor:pointer;color:var(--accent);font-weight:500;user-select:none}} details ul{{margin:6px 0 0;padding-left:18px}}
+details code{{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:normal}}
+.track{{background:var(--track);border-radius:4px;height:10px}} .fill{{height:10px;border-radius:4px}}
+.pill{{display:inline-block;width:56px;padding:2px 0;border-radius:999px;font-size:11px;font-weight:600;border:1px solid currentColor}}
+.pill.auto{{color:var(--auto)}} .pill.llm{{color:var(--llm)}} .pill.blend{{color:var(--blend)}}
+ol{{margin:0;padding-left:20px}} ol li{{padding:6px 0;border-bottom:1px solid var(--line)}} ol li:last-child{{border:0}}
+@media (max-width:760px){{.hero{{grid-template-columns:1fr}} .kpis{{grid-template-columns:repeat(2,1fr)}}}}
+</style></head><body>
+<header><div class=in><h1>Are you a meat proxy?</h1><p>{meta}</p></div></header><main>
+<section class=hero><div class=card><h2>Meat-proxy score</h2><div class=big style="color:{sc}">{overall}<small>/100</small></div>
+<span class=verdict style="background:{sc}">{verdict(overall)}</span><div class=why style="margin-top:10px">100 = fully a meat proxy</div></div>
+<div class=card><h2>Summary</h2><p style="margin:0">{e(judg.get('summary', ''))}</p>
+<div class=scale><div class=bands>{bands}</div><div class=marker data-v="{overall}" style="left:{overall}%;--mk:{sc}"></div></div></div></section>
+<section class=kpis>{kpi}</section>
+<div class=card><h2>Metrics · higher = better human input</h2><div class=tw><table>
+<colgroup><col style="width:48%"><col style="width:9%"><col style="width:9%"><col style="width:22%"><col style="width:12%"></colgroup>
+<thead><tr><th>Metric</th><th class=num>Weight</th><th class=num>Score</th><th>Bar</th><th class=ctr>Source</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div></div>
+{f'<div class=card><h2>What to do next</h2><ol>{tips}</ol></div>' if tips else ''}
+<div class=card><h2>By project · automatic signals</h2><div class=tw><table>
+<colgroup><col style="width:44%"><col style="width:14%"><col style="width:14%"><col style="width:14%"><col style="width:14%"></colgroup>
+<thead><tr><th>Project</th><th class=num>Prompts</th><th class=num>Rubber %</th><th class=num>Repeat %</th><th class=num>Bare pastes</th></tr></thead><tbody>{proj}</tbody></table></div></div>
+</main><script>
+const closeInfo = t => document.querySelectorAll("details.info[open]").forEach(d => {{ if (!t || !d.contains(t)) d.open = false; }});
+document.addEventListener("click", e => closeInfo(e.target));
+document.addEventListener("keydown", e => {{ if (e.key === "Escape") closeInfo(null); }});
+</script></body></html>"""
+
+
+def pct(a, b):
+    return f"{round(100 * a / b)}%" if b else "-"
+
+
+def color(v):
+    return "#94a3b8" if v is None else "#b91c1c" if v < 40 else "#c2410c" if v < 60 else "#1d4ed8" if v < 80 else "#15803d"
+
+
+def selftest():
+    assert human_text({"type": "user", "message": {"content": "fix the login bug"}}) == "fix the login bug"
+    assert human_text({"type": "user", "message": {"content": "[Request interrupted by user]"}}) is None
+    assert human_text({"type": "user", "isMeta": True, "message": {"content": "x"}}) == ""
+    assert human_text({"type": "user", "origin": {"kind": "task-notification"}, "message": {"content": "x"}}) == ""
+    assert human_text({"type": "user", "message": {"content": "<command-name>/ac</command-name><command-args>go with step 3</command-args>"}}) == "go with step 3"
+    assert "rubber" in classify("continue", "", None)[2]
+    assert "rubber" in classify("Ok, thanks!", "", None)[2]
+    assert "rubber" not in classify("ok but use UTC for the timestamps", "", None)[2]
+    assert "rubber" in classify("write the plan", "", "suggestion_accepted")[2]
+    assert "repeat" in classify("still broken", "", None)[2]
+    assert "repeat" in classify("the build fails on step 2", "the build fails on step 2!", None)[2]
+    own, pl, f = classify('<pasted_content id="1">\nerr\nerr2\n</pasted_content>', "", None)
+    assert pl == 4 and "bare_paste" in f
+    assert "bare_paste" not in classify('see <pasted_content id="1">\nerr\n</pasted_content> I think the cache key misses the tenant id so it collides', "", None)[2]
+    assert human_text({"type": "user", "message": {"content": "This session is being continued from a previous conversation x"}}) == ""
+    assert human_text({"type": "user", "message": {"content": "<artifact-content-authored-by-others/> x This session is being continued from a previous conversation"}}) == ""
+    assert human_text({"type": "user", "message": {"content": "<teammate-message teammate_id=\"x\">do y"}}) == ""
+    assert "delegate" in classify("whatever you think is best", "", None)[2]
+    o, fin = merge({"auto": {"own_words": None, "rubber_stamp": 100, "repetition": 100, "decision_ownership": 0, "steering": None}},
+                   {k: {"score": 50} for k in METRICS})
+    assert merge({"auto": {}}, {k: {"score": 80} for k in METRICS})[0] == 20 and verdict(20) == "Pilot" and verdict(61) == "Meat proxy"
+    assert fin["decision_ownership"] == 25 and auto_scores([], [{"custom": False, "note": "", "recommended": True}], {"interrupts": 0, "rejections": 0})["decision_ownership"] == 30 and fin["steering"] == 50 and fin["own_words"] is None and 0 < o < 100
+    print("selftest ok")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    sp = ap.add_subparsers(dest="cmd", required=True)
+    x = sp.add_parser("extract")
+    x.add_argument("--days", type=int, default=7)
+    x.add_argument("--since"), x.add_argument("--until"), x.add_argument("--project")
+    x.add_argument("--sample", type=int, default=150)
+    x.add_argument("--out", required=True)
+    r = sp.add_parser("report")
+    r.add_argument("--data", required=True), r.add_argument("--judgments"), r.add_argument("--html", required=True)
+    sp.add_parser("selftest")
+    a = ap.parse_args()
+    {"extract": cmd_extract, "report": cmd_report, "selftest": lambda _: selftest()}[a.cmd](a)
