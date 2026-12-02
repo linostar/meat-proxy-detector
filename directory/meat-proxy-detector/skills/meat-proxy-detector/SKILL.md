@@ -14,14 +14,14 @@ This version ships **no executable code**. The agent running this skill builds t
 
 ## Steps
 
-`SKILL_DIR` = this skill's base directory. `REPORTS` = `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/meat-proxy-detector-reports` when you are Claude Code, else `$HOME/.meat-proxy-detector/reports`. `ENGINE` = `$REPORTS/engine/engine-1.2.0.py`.
+`SKILL_DIR` = this skill's base directory. `REPORTS` = `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/meat-proxy-detector-reports` when you are Claude Code, else `$HOME/.meat-proxy-detector/reports`. `ENGINE` = `$REPORTS/engine/engine-1.2.1.py`.
 
 0. **Engine (once per spec version).**
    - If `$ENGINE` exists, run `python3 -I $ENGINE selftest --assets $SKILL_DIR/assets`. If it prints `selftest ok`, use it and go to step 1.
    - Otherwise tell the user: "First run: building the analysis engine from the spec (one time)." Read `$SKILL_DIR/references/spec.md` and `$SKILL_DIR/references/test-cases.md` in full. Write `$ENGINE`: one Python 3.9+ file, standard library only, no network access, with the commands `extract`, `report` and `selftest` exactly as spec section 15 describes.
    - `selftest` MUST implement **every** case in `test-cases.md` as an assertion, including the end-to-end fixtures (sections 7 and 9) and the golden report (section 8) in temporary folders, and print `selftest ok` only when all pass.
    - Run `python3 -I $ENGINE selftest --assets $SKILL_DIR/assets`. If it fails, fix the engine and run it again until it passes. Never report a number from an engine that has not passed.
-   - Put this first line in the engine: `# meat-proxy-detector engine, spec 1.2.0, generated from references/spec.md`.
+   - Put this first line in the engine: `# meat-proxy-detector engine, spec 1.2.1, generated from references/spec.md`.
 
 1. Extract signals:
    ```bash

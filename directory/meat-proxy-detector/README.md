@@ -11,7 +11,7 @@ This is the edition for Anthropic's plugin directory. It **ships no executable c
 - An overall **meat-proxy score** from 0 to 100. **100 = fully a meat proxy**, 0 = in full control.
 - 10 metric scores from 0 to 100 (higher = better human input): intent clarity, context contribution, own words vs. relay, feedback specificity, decision ownership, steering, critical verification, rubber-stamp avoidance, loop avoidance and scope control.
 - A trend against your last comparable run.
-- An HTML report and a share card (scores only, no prompt text) with a "Download PNG" button.
+- An HTML report and a share card (scores only, no prompt text) with a "Download PNG" button and Share on X / LinkedIn buttons.
 
 ## Usage
 

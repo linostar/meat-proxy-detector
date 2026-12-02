@@ -15,7 +15,7 @@ A *meat proxy* is a human who only passes messages between the AI and the world.
 - An overall **meat-proxy score** from 0 to 100. **100 = fully a meat proxy**, 0 = not a meat proxy at all.
 - 10 **metric scores** from 0 to 100. For these, **higher = better human input**.
 - A **trend** against your last comparable run, for example `36 -> 27 (-9, better)`.
-- A **share card** (1200×630) with scores only and no prompt text. The report has a "Download PNG" button and a ready-to-copy share text.
+- A **share card** (1200×630) with scores only and no prompt text. The report has a "Download PNG" button, a ready-to-copy share text, and **Share on X** and **Share on LinkedIn** buttons.
 - A terminal table and an HTML report. The report has a summary, KPI tiles, metric explanations, prompt samples and a breakdown by project.
 
 ![HTML report with score, trend, band scale, KPI tiles and metrics table (demo data)](docs/report.png)

@@ -7,7 +7,7 @@
     {
       "name": "meat-proxy-detector",
       "description": "Are you a meat proxy? Scores how much real value you add to your AI coding sessions (Claude Code and Codex history).",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "source": "./",
       "category": "productivity",
       "homepage": "https://github.com/linostar/meat-proxy-detector"

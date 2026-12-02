@@ -1,4 +1,4 @@
-# Engine specification (spec version 1.2.0)
+# Engine specification (spec version 1.2.1)
 
 This is the exact specification of the analysis engine. Claude implements it at run time as a Python 3.9+ program that uses only the standard library. The implementation must pass every case in `test-cases.md` before it reports any number.
 
@@ -227,6 +227,8 @@ Replace each placeholder. HTML-escape all text from data (`html.escape`, quote=T
 | `{{METRIC_ROWS}}` | metric row fragment per metric (below) |
 | `{{TIPS_CARD}}` | if tips: `<div class=card><h2>What to do next</h2><ol>` + `<li>ESCAPED TIP</li>` per tip + `</ol></div>`, else empty |
 | `{{CARD_SVG}}` | the card SVG (section 14) |
+| `{{X_URL}}` | escaped `https://x.com/intent/post?` + `urllib.parse.urlencode({"text": SHARE})`, where `SHARE` is the unescaped share text below |
+| `{{LINKEDIN_URL}}` | escaped `https://www.linkedin.com/sharing/share-offsite/?` + `urllib.parse.urlencode({"url": "https://" + SITE})` |
 | `{{SHARE_TEXT}}` | escaped: `I scored <overall>/100 on 'Are you a meat proxy?' (<band>). Check how much you really steer your AI: https://<SITE>` |
 | `{{AGENT_ROWS}}` | per agent, stable-sorted by prompts, most first: `<tr><td>LABEL</td><td class=num>PROMPTS</td><td class=num>SESSIONS</td><td class=num>RUBBER%</td><td class=num>REPEAT%</td><td class=num>BARE</td></tr>` (LABEL escaped; percent as for projects) |
 | `{{PROJECT_ROWS}}` | per project (escaped), stable-sorted by prompts, most first (ties keep `by_project` insertion order): `<tr><td class=trunc title='P'>P</td><td class=num>PROMPTS</td><td class=num>RUBBER%</td><td class=num>REPEAT%</td><td class=num>BARE</td></tr>`; percent = `round(100×a/b)%`, or `-` if b = 0 |

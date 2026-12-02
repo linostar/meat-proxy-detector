@@ -33,7 +33,7 @@ def tokenize(body, pairs):
 body = tokenize(fstring_body("render_html"), [
     ("{''.join(rows)}", "METRIC_ROWS"), ("{bands}", "BANDS"), ("{card}", "CARD_SVG"),
     ("{e(judg.get('summary', '')) or ('Quick mode: automatic metrics only. Run without --quick for the full score.' if quick else '')}", "SUMMARY"),
-    ("{e(share)}", "SHARE_TEXT"),
+    ("{e(share)}", "SHARE_TEXT"), ("{e(x_url)}", "X_URL"), ("{e(li_url)}", "LINKEDIN_URL"),
     ("{f'<div class=card><h2>What to do next</h2><ol>{tips}</ol></div>' if tips else ''}", "TIPS_CARD"),
     ("{kpi}", "KPI_TILES"), ("{meta}", "META"), ("{overall}", "OVERALL"), ("{proj}", "PROJECT_ROWS"),
     ("{agents}", "AGENT_ROWS"), ("{sc}", "SCORE_COLOR"), ("{trend_html}", "TREND"), ("{verdict(overall)}", "BAND")])
