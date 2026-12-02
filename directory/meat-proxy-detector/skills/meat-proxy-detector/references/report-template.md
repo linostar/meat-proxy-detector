@@ -1,3 +1,10 @@
+# HTML report template
+
+The engine writes the HTML report from this template. The template is the text inside the single `html` fenced block below: everything after the line `` ```html `` up to, but not including, the newline before the closing `` ``` `` line. The template has no final newline.
+
+The `{{NAME}}` placeholders are described in `spec.md`, section 13.
+
+```html
 <!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Meat Proxy Report</title><style>
 :root{--bg:#f4f6f9;--fg:#0f172a;--mut:#64748b;--card:#fff;--line:#d8dee8;--head:#f1f4f8;--track:#e8edf3;--brand:#1e293b;--brandfg:#f8fafc;--accent:#4f46e5;
@@ -79,3 +86,4 @@ document.getElementById("dl").addEventListener("click", () => cardPng(b => {
 document.getElementById("cp").addEventListener("click", e => navigator.clipboard.writeText(document.getElementById("st").textContent)
   .then(() => { e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy share text", 1500); }));
 </script></body></html>
+```

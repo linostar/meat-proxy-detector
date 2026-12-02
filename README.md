@@ -178,7 +178,8 @@ directory/meat-proxy-detector/   # directory edition: a separate plugin, no scri
   skills/meat-proxy-detector/
     SKILL.md            # step 0 builds and tests the engine
     references/spec.md, test-cases.md
-    assets/report-template.html, card-template.svg
+    references/report-template.md   # HTML report template, as Markdown
+    assets/card-template.svg
 ```
 
 When you change the script's rules or output, update `directory/.../references/spec.md`. Make the test cases again from the script, so that both editions stay the same.

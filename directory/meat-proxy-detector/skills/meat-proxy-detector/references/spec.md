@@ -1,4 +1,4 @@
-# Engine specification (spec version 1.1.2)
+# Engine specification (spec version 1.1.3)
 
 This is the exact specification of the analysis engine. Claude implements it at run time as a Python 3.9+ program that uses only the standard library. The implementation must pass every case in `test-cases.md` before it reports any number.
 
@@ -171,7 +171,9 @@ Score card:  <card path>  (PNG download button in the HTML report)
 
 The score line uses `bar(overall)`. `bar(v)` = 20 characters: `round(v/100×20)` × `#`, the rest `.`; `null` → 20 × `-`.
 
-## 13. HTML report (`assets/report-template.html`)
+## 13. HTML report (`references/report-template.md`)
+
+The template is the text of the single `html` fenced block in `references/report-template.md`: everything after the line `` ```html `` up to, but not including, the newline before the closing `` ``` `` line. Read it from `<--assets>/../references/report-template.md`.
 
 Replace each placeholder. HTML-escape all text from data (`html.escape`, quote=True).
 
@@ -260,5 +262,5 @@ The card contains only scores, dates and the prompt count. It MUST NOT contain p
 | Command | Arguments |
 |---|---|
 | `extract` | `--out PATH` (required), `--days N`, `--since`, `--until`, `--project`, `--sample N`, `--quick` |
-| `report` | `--data PATH` (required), `--html PATH` (required), `--assets DIR` (required: the folder with the two templates), `--judgments PATH`, `--history PATH` |
+| `report` | `--data PATH` (required), `--html PATH` (required), `--assets DIR` (required: the skill's `assets` folder with `card-template.svg`; the report template is in the sibling `references` folder), `--judgments PATH`, `--history PATH` |
 | `selftest` | `--assets DIR` (required: needed for the golden report test) |

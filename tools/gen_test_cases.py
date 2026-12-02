@@ -6,7 +6,7 @@ import importlib.util, json, os, subprocess, sys, tempfile, types
 ref, out = sys.argv[1], sys.argv[2]
 spec = importlib.util.spec_from_file_location("m", ref); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 J = lambda x: json.dumps(x, ensure_ascii=False)
-L = ["# Test cases (spec version 1.1.2)", "",
+L = ["# Test cases (spec version 1.1.3)", "",
      "The run-time engine MUST pass every case below before it reports any number. Expected values come from the reference implementation. "
      "Implement each table as assertions in a `selftest --assets DIR` command. If a case fails, fix the engine and run all cases again.", ""]
 

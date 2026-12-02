@@ -1,4 +1,4 @@
-# Test cases (spec version 1.1.2)
+# Test cases (spec version 1.1.3)
 
 The run-time engine MUST pass every case below before it reports any number. Expected values come from the reference implementation. Implement each table as assertions in a `selftest --assets DIR` command. If a case fails, fix the engine and run all cases again.
 
