@@ -4,11 +4,23 @@ A Claude Code skill that answers one question: **are you directing your AI agent
 
 A *meat proxy* is a human who only passes messages between the AI and the world. A meat proxy pastes tasks and errors, types "continue", accepts every default, and adds no judgment. The skill reads your saved Claude Code sessions and scores how much real value your prompts add.
 
+```
+/plugin install meat-proxy-detector --marketplace linostar/meat-proxy-detector
+```
+
+![Share card: meat-proxy score 27/100, Co-pilot, with 10 metric bars](docs/card.png)
+
 ## Output
 
 - An overall **meat-proxy score** from 0 to 100. **100 = fully a meat proxy**, 0 = not a meat proxy at all.
 - 10 **metric scores** from 0 to 100. For these, **higher = better human input**.
+- A **trend** against your last comparable run, for example `36 -> 27 (-9, better)`.
+- A **share card** (1200×630) with scores only and no prompt text. The report has a "Download PNG" button and a ready-to-copy share text.
 - A terminal table and an HTML report. The report has a summary, KPI tiles, metric explanations, prompt samples and a breakdown by project.
+
+![HTML report with score, trend, band scale, KPI tiles and metrics table (demo data)](docs/report.png)
+
+*The screenshots use fictional demo data from `docs/demo/`.*
 
 ```
 MEAT-PROXY SCORE   28/100  [######..............]  Co-pilot  (100 = fully a meat proxy)
@@ -95,6 +107,7 @@ The plugin adds 1 skill, with no hooks, agents or MCP servers. It adds about 130
 
 ```
 /meat-proxy-detector                                   # all projects, last 7 days
+/meat-proxy-detector --quick                           # automatic metrics only, in seconds
 /meat-proxy-detector --days 30
 /meat-proxy-detector --since 2026-11-01 --until 2026-11-30
 /meat-proxy-detector --project my-app --days 90
@@ -107,17 +120,18 @@ You can also ask in plain words, for example "am I a meat proxy?".
 
 | Parameter | Default | Effect |
 |---|---|---|
+| `--quick` | off | Scores only the automatic metrics, in a few seconds, with no LLM judging and no prompt samples sent to Claude. Use it for a fast first look. Quick scores have their own trend, separate from full runs. |
 | `--days N` | `7` | Scores the last N days |
 | `--since YYYY-MM-DD` | — | Start date (inclusive). If you give it, `--days` is ignored. |
 | `--until YYYY-MM-DD` | today | End date (inclusive) |
 | `--project TEXT` | all | Scores only projects whose folder name contains TEXT |
 | `--sample N` | `150` | The maximum number of prompts that Claude judges. A larger N gives more accuracy and uses more tokens. |
 
-Reports go to `~/.claude/meat-proxy-detector-reports/<timestamp>/` (`data.json`, `judgments.json`, `report.html`).
+Reports go to `~/.claude/meat-proxy-detector-reports/<timestamp>/` (`data.json`, `judgments.json`, `report.html`, `card.svg`). Each run is also added to `~/.claude/meat-proxy-detector-reports/history.jsonl`, which gives the trend. A run is compared only with earlier runs that have the same `--project` value and the same mode (quick or full).
 
 ## Privacy
 
-All processing is local. The reports contain parts of your prompts. Do not share them without a review. The only data that leaves your machine is the prompt samples that Claude reads during the judge step, in your normal Claude Code session.
+All processing is local. The plugin makes no network requests and has no telemetry. The reports contain parts of your prompts. Do not share them without a review. The share card and the share text contain only scores, dates and the prompt count. The only data that leaves your machine is the prompt samples that Claude reads during the judge step, in your normal Claude Code session. With `--quick`, no prompt samples go to Claude.
 
 ## Limits
 
@@ -141,9 +155,21 @@ To test a local copy before you push, add the folder as a marketplace: `/plugin 
 .claude-plugin/
   marketplace.json      # this repo is its own marketplace
   plugin.json           # plugin manifest
+  icon.png              # directory listing icon
 skills/meat-proxy-detector/
   SKILL.md              # steps, metrics and scoring rubric for Claude
   scripts/meat_proxy_detector.py   # extract / report / selftest
+docs/
+  card.png, report.png  # README screenshots
+  demo/                 # fictional demo data for the screenshots
+```
+
+To make the screenshots again, render the demo data and take screenshots of `card.svg` (1200×630) and `report.html`:
+
+```bash
+python3 skills/meat-proxy-detector/scripts/meat_proxy_detector.py report \
+  --data docs/demo/data.json --judgments docs/demo/judgments.json \
+  --html /tmp/mpd-demo/out/report.html --history /tmp/mpd-demo/history.jsonl
 ```
 
 ## License

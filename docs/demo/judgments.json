@@ -1,0 +1,15 @@
+{
+ "intent_clarity": {"score": 72, "why": "New tasks usually state the outcome and a done-check; some refactor asks have no target.", "examples": ["p31: \"add CSV export to orders; done when the e2e test downloads a file with all 9 columns\"", "p208: \"clean up the checkout module\""]},
+ "context_contribution": {"score": 64, "why": "Adds business rules when asked, but rarely says why a change is needed.", "examples": ["p77: \"refunds over 30 days need a manager approval, that's a legal rule\""]},
+ "feedback_specificity": {"score": 81, "why": "Bug reports name the screen, the steps and the expected result.", "examples": ["p140: \"the export drops rows with null dates; keep them and log a warning\""]},
+ "decision_ownership": {"score": 70, "why": "Often picks non-default options and adds constraints to answers.", "examples": ["AUQ: \"Postgres, but keep the queue in Redis for now\""]},
+ "steering": {"score": 68, "why": "Stops over-building early; explains about half of the tool rejections.", "examples": ["p95: \"stop, no new abstraction layer, inline it\""]},
+ "verification": {"score": 52, "why": "Runs the app after big changes, but accepts most 'tests pass' claims without output.", "examples": ["p402: \"show me the failing test output, not a summary\""]},
+ "scope_control": {"score": 77, "why": "Works in small steps and defers extras explicitly.", "examples": ["p55: \"only the API part today, UI next week\""]},
+ "summary": "You steer well: clear goals, precise bug reports and real decisions. Check the AI's 'done' claims more often and say why a change matters.",
+ "tips": [
+  "Ask for test output or a screenshot before you accept 'done' (verification).",
+  "Add one line of 'why' to new tasks so the agent can make better trade-offs (context).",
+  "When you reject a tool call, say what to do instead (steering)."
+ ]
+}

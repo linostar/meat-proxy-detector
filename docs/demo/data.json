@@ -1,0 +1,21 @@
+{
+ "range": ["2026-11-02", "2026-12-01"],
+ "filter_project": null,
+ "sessions": 34,
+ "prompt_count": 612,
+ "flag_counts": {"rubber": 88, "repeat": 9, "paste": 41, "bare_paste": 7, "delegate": 3},
+ "steering_events": {"interrupts": 14, "interrupt_redirects": 12, "rejections": 9, "rejection_reasons": 5},
+ "auq_count": 64,
+ "auq_recommended": 21,
+ "auq_custom_or_note": 11,
+ "auto": {"own_words": 83, "rubber_stamp": 89, "repetition": 94, "decision_ownership": 62, "steering": 74},
+ "by_project": {
+  "shop-api": {"prompts": 241, "rubber": 31, "repeat": 4, "bare_paste": 3},
+  "mobile-app": {"prompts": 198, "rubber": 35, "repeat": 3, "bare_paste": 2},
+  "infra": {"prompts": 112, "rubber": 15, "repeat": 2, "bare_paste": 2},
+  "blog": {"prompts": 61, "rubber": 7, "repeat": 0, "bare_paste": 0}
+ },
+ "auq": [],
+ "samples": [],
+ "quick": false
+}

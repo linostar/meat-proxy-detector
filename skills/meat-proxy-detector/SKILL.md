@@ -1,7 +1,7 @@
 ---
 name: meat-proxy-detector
 description: Are you a meat proxy? Scores how much real value the human adds to their Claude Code sessions (intent, context, feedback, decisions, steering, verification). Reads saved transcripts across all projects for a date range. Outputs an overall 0-100 meat-proxy score (100 = fully a meat proxy), 10 metric scores (higher = better input), a terminal table and an HTML report. Use when the user asks to rate/audit their prompting, asks "am I a meat proxy", or runs /meat-proxy-detector.
-argument-hint: "[--days N | --since YYYY-MM-DD --until YYYY-MM-DD] [--project substr] [--sample N]"
+argument-hint: "[--quick] [--days N | --since YYYY-MM-DD --until YYYY-MM-DD] [--project substr] [--sample N]"
 ---
 
 # Are you a meat proxy?
@@ -21,6 +21,8 @@ Default scope: all projects, last 7 days. Pass the user's arguments through to `
    If `CLAUDE_CONFIG_DIR` is not set, the script reads `~/.claude`.
    If the result has 0 prompts, tell the user and stop.
 
+   **Quick mode:** if the arguments include `--quick`, skip steps 2 and 3. Run step 4 without `--judgments`. Quick mode scores only the automatic metrics, in a few seconds and with no LLM judging. Tell the user that a run without `--quick` gives the full score.
+
 2. Read `$OUT/data.json`. Use `auto`, `flag_counts`, `steering_events`, `auq` (decision answers) and `samples`.
    Each sample has `prev_ai` (the end of the AI message before the prompt) and `text` (the human's own words; pastes are replaced by `[PASTE]`).
 
@@ -38,7 +40,9 @@ Default scope: all projects, last 7 days. Pass the user's arguments through to `
    ```bash
    python3 -I $S report --data $OUT/data.json --judgments $OUT/judgments.json --html $OUT/report.html
    ```
-   Show the terminal table to the user (state that 100 = fully a meat proxy), then the top 3 tips. Give the HTML path and offer `open $OUT/report.html`.
+   The report also writes `$OUT/card.svg` (a share card with scores only, no prompt text) and adds the run to `history.jsonl` in the reports folder. It prints a `Trend:` line that compares this run with the last comparable run (same `--project`, same mode).
+
+   Show the terminal table to the user (state that 100 = fully a meat proxy), then the `Trend:` line, then the top 3 tips. Give the HTML path and offer `open $OUT/report.html`. Tell the user that the report has a **Share your score** section with a "Download PNG" button and a share text.
 
 ## Metrics
 

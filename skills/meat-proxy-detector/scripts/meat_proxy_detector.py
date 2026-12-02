@@ -209,11 +209,12 @@ def cmd_extract(args):
         "steering_events": steer, "auq_count": len(auq),
         "auq_recommended": sum(a["recommended"] for a in auq), "auq_custom_or_note": sum(a["custom"] or bool(a["note"]) for a in auq),
         "auto": auto_scores(prompts, auq, steer), "by_project": by_proj,
-        "auq": auq[-60:], "samples": sample(prompts, args.sample),
+        "auq": auq[-60:], "samples": [] if args.quick else sample(prompts, args.sample), "quick": bool(args.quick),
     }
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     json.dump(out, open(args.out, "w"), indent=1)
-    print(f"{len(prompts)} prompts, {len(sessions)} sessions, {len(out['samples'])} sampled -> {args.out}")
+    print(f"{len(prompts)} prompts, {len(sessions)} sessions, "
+          f"{'quick mode (no samples)' if args.quick else str(len(out['samples'])) + ' sampled'} -> {args.out}")
 
 
 def merge(data, judg):
@@ -257,8 +258,94 @@ def cmd_report(args):
         print(f"| {label:<30} | {wt:>3} | {'N/A' if v is None else v:>5} | {bar(v)} | {kind:<6} |")
     html_path = os.path.abspath(args.html)
     os.makedirs(os.path.dirname(html_path), exist_ok=True)
-    open(html_path, "w").write(render_html(data, judg, overall, final))
-    print(f"\nHTML report: {html_path}")
+    quick = bool(data.get("quick")) or not judg
+    hist = args.history or os.path.join(os.path.dirname(os.path.dirname(html_path)), "history.jsonl")
+    trend = record_history(hist, os.path.dirname(html_path), data, overall, final, quick)
+    open(html_path, "w").write(render_html(data, judg, overall, final, quick, trend))
+    card_path = os.path.join(os.path.dirname(html_path), "card.svg")
+    open(card_path, "w").write(render_card(data, overall, final, quick))
+    print(f"\n{trend_text(trend)}")
+    if quick:
+        print("Quick mode: automatic metrics only. Run without --quick for the full score.")
+    print(f"\nHTML report: {html_path}\nScore card:  {card_path}  (PNG download button in the HTML report)")
+
+
+SITE = "github.com/linostar/meat-proxy-detector"
+INSTALL = "/plugin install meat-proxy-detector --marketplace linostar/meat-proxy-detector"
+
+
+def record_history(path, run_id, data, overall, final, quick):
+    """Append this run to history.jsonl (one line per report dir) and return comparable past runs + this one."""
+    rows = []
+    if os.path.exists(path):
+        for line in open(path):
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                pass
+    rows = [r for r in rows if r.get("id") != run_id]
+    me = {"id": run_id, "ts": dt.datetime.now().isoformat(timespec="minutes"), "range": data["range"],
+          "project": data.get("filter_project"), "quick": quick, "prompts": data["prompt_count"],
+          "overall": overall, "metrics": final}
+    rows.append(me)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w") as f:
+        f.writelines(json.dumps(r) + "\n" for r in rows)
+    same = [r for r in rows if r.get("project") == me["project"] and r.get("quick") == quick]
+    return sorted(same, key=lambda r: r["ts"])[-8:]
+
+
+def trend_text(trend):
+    if len(trend) < 2:
+        return "Trend: first comparable run. Run again later to see your trend."
+    prev, cur = trend[-2], trend[-1]
+    d = cur["overall"] - prev["overall"]
+    word = "better" if d < 0 else "worse" if d > 0 else "no change"
+    return f"Trend: {prev['overall']} -> {cur['overall']} ({d:+d}, {word}) since the run on {prev['ts'][:10]}"
+
+
+def render_card(data, overall, final, quick):
+    """1200x630 share card. Scores only: no prompt text."""
+    e = html.escape
+    sc = color(100 - overall)
+    font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Helvetica,Arial,sans-serif"
+    rows = []
+    for i, (k, (label, _, _)) in enumerate(METRICS.items()):
+        v, y = final[k], 128 + i * 40
+        w = 0 if v is None else round(v / 100 * 220)
+        rows.append(f'<text x="590" y="{y + 15}" font-size="18" fill="#cbd5e1">{e(label)}</text>'
+                    f'<rect x="880" y="{y}" width="220" height="14" rx="7" fill="#1e293b"/>'
+                    f'<rect x="880" y="{y}" width="{w}" height="14" rx="7" fill="{color(v)}"/>'
+                    f'<text x="1150" y="{y + 15}" font-size="18" font-weight="700" fill="#f8fafc" text-anchor="end">{"N/A" if v is None else v}</text>')
+    sub = f"{data['range'][0]} to {data['range'][1]} · {data['prompt_count']} prompts" + (" · quick mode" if quick else "")
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="{font}">
+<rect width="1200" height="630" fill="#0b1120"/><rect width="1200" height="6" fill="#4f46e5"/>
+<text x="60" y="92" font-size="22" font-weight="700" letter-spacing="3" fill="#94a3b8">ARE YOU A MEAT PROXY?</text>
+<text x="56" y="300" font-size="190" font-weight="800" fill="{sc}">{overall}</text>
+<text x="{70 + 110 * len(str(overall))}" y="300" font-size="44" fill="#64748b">/100</text>
+<rect x="60" y="336" width="{40 + 15 * len(verdict(overall))}" height="50" rx="25" fill="{sc}"/>
+<text x="80" y="370" font-size="26" font-weight="700" fill="#fff">{verdict(overall)}</text>
+<text x="60" y="428" font-size="18" fill="#94a3b8">100 = fully a meat proxy · 0 = in full control</text>
+<text x="60" y="458" font-size="18" fill="#64748b">{e(sub)}</text>
+<text x="590" y="92" font-size="16" font-weight="700" letter-spacing="2" fill="#94a3b8">METRICS · HIGHER = BETTER INPUT</text>
+{''.join(rows)}
+<rect x="0" y="540" width="1200" height="90" fill="#111a2e"/>
+<text x="60" y="580" font-size="20" fill="#e2e8f0" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">{e(INSTALL)}</text>
+<text x="60" y="608" font-size="16" fill="#818cf8">{SITE}</text>
+</svg>"""
+
+
+def sparkline(trend):
+    pts = [r["overall"] for r in trend]
+    if len(pts) < 2:
+        return ""
+    lo, hi = min(pts), max(pts)
+    y = lambda v: 20 if hi == lo else round(35 - (v - lo) / (hi - lo) * 30)   # higher score = higher point
+    xs = [round(i * 150 / (len(pts) - 1)) for i in range(len(pts))]
+    poly = " ".join(f"{x + 5},{y(v)}" for x, v in zip(xs, pts))
+    return (f'<svg class=spark width=160 height=40 viewBox="0 0 160 40" role=img aria-label="Score trend: {", ".join(map(str, pts))}">'
+            f'<polyline points="{poly}" fill=none stroke="var(--accent)" stroke-width=2 />'
+            f'<circle cx="{xs[-1] + 5}" cy="{y(pts[-1])}" r=3 fill="var(--accent)"/></svg>')
 
 
 AUTO_WHY = {
@@ -268,7 +355,7 @@ AUTO_WHY = {
 }
 
 
-def render_html(data, judg, overall, final):
+def render_html(data, judg, overall, final, quick=False, trend=()):
     e = html.escape
     rows = []
     for k, (label, wt, kind) in METRICS.items():
@@ -306,6 +393,17 @@ def render_html(data, judg, overall, final):
     bands = "".join(f"<div class=band><span>{n}</span><small>{r}</small></div>"
                     for n, r in (("Pilot", "0–20"), ("Co-pilot", "21–40"), ("Passenger", "41–60"), ("Meat proxy", "61–100")))
     sc = color(100 - overall)
+    card = render_card(data, overall, final, quick)
+    tr = list(trend)
+    if len(tr) >= 2:
+        d = tr[-1]["overall"] - tr[-2]["overall"]
+        tcls = "good" if d < 0 else "bad" if d > 0 else ""
+        trend_html = (f"<div class='trend {tcls}'>{'▼' if d < 0 else '▲' if d > 0 else '■'} {abs(d)} since {tr[-2]['ts'][:10]}"
+                      f" ({'better' if d < 0 else 'worse' if d > 0 else 'no change'})</div>{sparkline(tr)}")
+    else:
+        trend_html = "<div class=why>First comparable run: run again later to see your trend.</div>"
+    share = (f"I scored {overall}/100 on 'Are you a meat proxy?' ({verdict(overall)}). "
+             f"Check how much you really steer your AI: https://{SITE}")
     meta = f"{data['range'][0]} → {data['range'][1]} · {data['prompt_count']} prompts · {data['sessions']} sessions" + \
            (f" · project: {e(data['filter_project'])}" if data.get("filter_project") else "")
     return f"""<!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
@@ -341,6 +439,12 @@ main{{padding:20px 16px 40px}} h2{{font-size:13px;text-transform:uppercase;lette
 .tw{{overflow-x:auto}} table{{width:100%;min-width:640px;border-collapse:collapse;table-layout:fixed;border:1px solid var(--line)}}
 th,td{{border:1px solid var(--line);padding:10px 12px;vertical-align:middle;text-align:left}} th{{background:var(--head);font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);height:40px}}
 td{{height:64px}} .num{{text-align:right;font-variant-numeric:tabular-nums}} .ctr{{text-align:center}} .score{{font-weight:700;font-size:16px}}
+.trend{{margin-top:10px;font-weight:600;font-size:13px}} .trend.good{{color:#15803d}} .trend.bad{{color:#b91c1c}} .spark{{display:block;margin-top:6px}}
+.share{{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}} .cardwrap svg{{width:100%;height:auto;border-radius:8px;display:block;border:1px solid var(--line)}}
+.btn{{font:600 13px/1 inherit;padding:10px 14px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}}
+.btn.ghost{{background:transparent;color:var(--accent)}} .btn:focus-visible{{outline:2px solid var(--accent);outline-offset:2px}}
+.sharetext{{margin:12px 0 0;padding:10px 12px;border:1px dashed var(--line);border-radius:8px;font-size:13px}}
+@media (max-width:760px){{.share{{grid-template-columns:1fr}}}}
 .trunc{{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}} tbody tr:nth-child(even) td{{background:color-mix(in srgb,var(--head) 45%,transparent)}}
 .mname{{font-weight:600}} .why{{color:var(--mut);font-size:13px;margin-top:2px}}
 details{{margin-top:6px;font-size:12px}} summary{{cursor:pointer;color:var(--accent);font-weight:500;user-select:none}} details ul{{margin:6px 0 0;padding-left:18px}}
@@ -353,14 +457,18 @@ ol{{margin:0;padding-left:20px}} ol li{{padding:6px 0;border-bottom:1px solid va
 </style></head><body>
 <header><div class=in><h1>Are you a meat proxy?</h1><p>{meta}</p></div></header><main>
 <section class=hero><div class=card><h2>Meat-proxy score</h2><div class=big style="color:{sc}">{overall}<small>/100</small></div>
-<span class=verdict style="background:{sc}">{verdict(overall)}</span><div class=why style="margin-top:10px">100 = fully a meat proxy</div></div>
-<div class=card><h2>Summary</h2><p style="margin:0">{e(judg.get('summary', ''))}</p>
+<span class=verdict style="background:{sc}">{verdict(overall)}</span><div class=why style="margin-top:10px">100 = fully a meat proxy</div>{trend_html}</div>
+<div class=card><h2>Summary</h2><p style="margin:0">{e(judg.get('summary', '')) or ('Quick mode: automatic metrics only. Run without --quick for the full score.' if quick else '')}</p>
 <div class=scale><div class=bands>{bands}</div><div class=marker data-v="{overall}" style="left:{overall}%;--mk:{sc}"></div></div></div></section>
 <section class=kpis>{kpi}</section>
 <div class=card><h2>Metrics · higher = better human input</h2><div class=tw><table>
 <colgroup><col style="width:48%"><col style="width:9%"><col style="width:9%"><col style="width:22%"><col style="width:12%"></colgroup>
 <thead><tr><th>Metric</th><th class=num>Weight</th><th class=num>Score</th><th>Bar</th><th class=ctr>Source</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div></div>
 {f'<div class=card><h2>What to do next</h2><ol>{tips}</ol></div>' if tips else ''}
+<div class=card><h2>Share your score</h2><div class=share><div class=cardwrap id=card>{card}</div>
+<div class=shareside><p class=why>The card shows only scores: no prompt text.</p>
+<button type=button class=btn id=dl>Download PNG</button> <button type=button class="btn ghost" id=cp>Copy share text</button>
+<p class=sharetext id=st>{e(share)}</p></div></div></div>
 <div class=card><h2>By project · automatic signals</h2><div class=tw><table>
 <colgroup><col style="width:44%"><col style="width:14%"><col style="width:14%"><col style="width:14%"><col style="width:14%"></colgroup>
 <thead><tr><th>Project</th><th class=num>Prompts</th><th class=num>Rubber %</th><th class=num>Repeat %</th><th class=num>Bare pastes</th></tr></thead><tbody>{proj}</tbody></table></div></div>
@@ -368,6 +476,16 @@ ol{{margin:0;padding-left:20px}} ol li{{padding:6px 0;border-bottom:1px solid va
 const closeInfo = t => document.querySelectorAll("details.info[open]").forEach(d => {{ if (!t || !d.contains(t)) d.open = false; }});
 document.addEventListener("click", e => closeInfo(e.target));
 document.addEventListener("keydown", e => {{ if (e.key === "Escape") closeInfo(null); }});
+function cardPng(cb) {{
+  const svg = document.querySelector("#card svg").outerHTML, img = new Image();
+  img.onload = () => {{ const c = document.createElement("canvas"); c.width = 2400; c.height = 1260;
+    const x = c.getContext("2d"); x.scale(2, 2); x.drawImage(img, 0, 0, 1200, 630); c.toBlob(cb, "image/png"); }};
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}}
+document.getElementById("dl").addEventListener("click", () => cardPng(b => {{
+  const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "meat-proxy-score.png"; a.click(); }}));
+document.getElementById("cp").addEventListener("click", e => navigator.clipboard.writeText(document.getElementById("st").textContent)
+  .then(() => {{ e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy share text", 1500); }}));
 </script></body></html>"""
 
 
@@ -402,6 +520,17 @@ def selftest():
                    {k: {"score": 50} for k in METRICS})
     assert merge({"auto": {}}, {k: {"score": 80} for k in METRICS})[0] == 20 and verdict(20) == "Pilot" and verdict(61) == "Meat proxy"
     assert fin["decision_ownership"] == 25 and auto_scores([], [{"custom": False, "note": "", "recommended": True}], {"interrupts": 0, "rejections": 0})["decision_ownership"] == 30 and fin["steering"] == 50 and fin["own_words"] is None and 0 < o < 100
+    import tempfile
+    d = {"range": ["2026-01-01", "2026-01-07"], "prompt_count": 10, "filter_project": None}
+    with tempfile.TemporaryDirectory() as t:
+        h = os.path.join(t, "history.jsonl")
+        assert len(record_history(h, "a", d, 40, {}, False)) == 1
+        record_history(h, "x", d, 10, {}, True)                     # quick run: not comparable
+        tr = record_history(h, "b", d, 30, {}, False)
+        assert [r["overall"] for r in tr] == [40, 30] and "-10, better" in trend_text(tr)
+        assert len(record_history(h, "b", d, 25, {}, False)) == 2   # same run id is replaced, not added
+    svg = render_card(d, 28, {k: 50 for k in METRICS}, False)
+    assert svg.startswith("<svg") and "28" in svg and INSTALL in svg and "Co-pilot" in svg
     print("selftest ok")
 
 
@@ -412,9 +541,11 @@ if __name__ == "__main__":
     x.add_argument("--days", type=int, default=7)
     x.add_argument("--since"), x.add_argument("--until"), x.add_argument("--project")
     x.add_argument("--sample", type=int, default=150)
+    x.add_argument("--quick", action="store_true", help="automatic metrics only: no prompt samples for LLM judging")
     x.add_argument("--out", required=True)
     r = sp.add_parser("report")
     r.add_argument("--data", required=True), r.add_argument("--judgments"), r.add_argument("--html", required=True)
+    r.add_argument("--history", help="history.jsonl path (default: <reports root>/history.jsonl)")
     sp.add_parser("selftest")
     a = ap.parse_args()
     {"extract": cmd_extract, "report": cmd_report, "selftest": lambda _: selftest()}[a.cmd](a)
