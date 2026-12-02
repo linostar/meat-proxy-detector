@@ -1,24 +1,26 @@
 ---
 name: meat-proxy-detector
-description: Are you a meat proxy? Scores how much real value the human adds to their Claude Code sessions (intent, context, feedback, decisions, steering, verification). Reads saved transcripts across all projects for a date range. Outputs an overall 0-100 meat-proxy score (100 = fully a meat proxy), 10 metric scores (higher = better input), a terminal table and an HTML report. Use when the user asks to rate/audit their prompting, asks "am I a meat proxy", or runs /meat-proxy-detector.
-argument-hint: "[--quick] [--days N | --since YYYY-MM-DD --until YYYY-MM-DD] [--project substr] [--sample N]"
+description: Are you a meat proxy? Scores how much real value the human adds to their AI coding sessions (intent, context, feedback, decisions, steering, verification). Reads saved Claude Code and Codex transcripts across all projects for a date range. Runs in Claude Code, Codex, Cursor and Antigravity. Outputs an overall 0-100 meat-proxy score (100 = fully a meat proxy), 10 metric scores (higher = better input), a terminal table and an HTML report. Use when the user asks to rate/audit their prompting, asks "am I a meat proxy", or runs /meat-proxy-detector.
+argument-hint: "[--quick] [--source all|claude|codex] [--days N | --since YYYY-MM-DD --until YYYY-MM-DD] [--project substr] [--sample N]"
 ---
 
 # Are you a meat proxy?
 
 A "meat proxy" is a human who only relays: pastes tasks and errors, types "continue", accepts every default, and adds no judgment. This skill measures the opposite: how much the human steers.
 
-Default scope: all projects, last 7 days. Pass the user's arguments through to `extract`.
+Default scope: all projects, all supported agents, last 7 days. Pass the user's arguments through to `extract`.
+
+**Supported history:** Claude Code (`${CLAUDE_CONFIG_DIR:-~/.claude}/projects`) and Codex (`${CODEX_HOME:-~/.codex}/sessions`). Cursor and Antigravity history is not readable (Cursor may encrypt it; Antigravity encrypts or uses undocumented protobuf), so this skill scores only Claude Code and Codex history, whichever agent runs it.
 
 ## Steps
 
 1. Extract signals (script):
    ```bash
    S="<this skill's base directory>/scripts/meat_proxy_detector.py"
-   OUT="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/meat-proxy-detector-reports/$(date +%Y%m%d-%H%M)"
-   python3 -I $S extract --out $OUT/data.json $ARGUMENTS
+   OUT="$REPORTS/$(date +%Y%m%d-%H%M)"
+   python3 -I $S extract --out $OUT/data.json <the user's arguments>
    ```
-   If `CLAUDE_CONFIG_DIR` is not set, the script reads `~/.claude`.
+   `REPORTS` is `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/meat-proxy-detector-reports` when you are Claude Code, and `$HOME/.meat-proxy-detector/reports` in any other agent (Codex, Cursor, Antigravity). If the agent's sandbox blocks writes there, ask the user to approve the command, or use `/tmp/meat-proxy-detector/reports` and say so.
    If the result has 0 prompts, tell the user and stop.
 
    **Quick mode:** if the arguments include `--quick`, skip steps 2 and 3. Run step 4 without `--judgments`. Quick mode scores only the automatic metrics, in a few seconds and with no LLM judging. Tell the user that a run without `--quick` gives the full score.
@@ -40,9 +42,9 @@ Default scope: all projects, last 7 days. Pass the user's arguments through to `
    ```bash
    python3 -I $S report --data $OUT/data.json --judgments $OUT/judgments.json --html $OUT/report.html
    ```
-   The report also writes `$OUT/card.svg` (a share card with scores only, no prompt text) and adds the run to `history.jsonl` in the reports folder. It prints a `Trend:` line that compares this run with the last comparable run (same `--project`, same mode).
+   The report also writes `$OUT/card.svg` (a share card with scores only, no prompt text) and adds the run to `history.jsonl` in the reports folder. It prints a `Trend:` line that compares this run with the last comparable run (same `--project`, same `--source`, same mode).
 
-   Show the terminal table to the user (state that 100 = fully a meat proxy), then the `Trend:` line, then the top 3 tips. Give the HTML path and offer `open $OUT/report.html`. Tell the user that the report has a **Share your score** section with a "Download PNG" button and a share text.
+   Show the terminal table to the user (state that 100 = fully a meat proxy), then the `Agents:` line and the `Trend:` line, then the top 3 tips. Give the HTML path and offer `open $OUT/report.html`. Tell the user that the report has a **Share your score** section with a "Download PNG" button and a share text.
 
 ## Metrics
 

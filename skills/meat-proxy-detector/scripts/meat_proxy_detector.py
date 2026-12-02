@@ -8,6 +8,8 @@
 import argparse, datetime as dt, difflib, glob, html, json, os, random, re, sys
 
 CFG = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+CODEX = os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
+AGENTS = {"claude": "Claude Code", "codex": "Codex"}
 
 # name -> (label, weight, kind)  kind: auto | llm | blend
 METRICS = {
@@ -93,15 +95,43 @@ def clamp(x):
     return max(0, min(100, round(x)))
 
 
-def load(args):
-    since = dt.datetime.fromisoformat(args.since) if args.since else dt.datetime.now() - dt.timedelta(days=args.days)
-    until = dt.datetime.fromisoformat(args.until) + dt.timedelta(days=1) if args.until else dt.datetime.now() + dt.timedelta(days=1)
-    prompts, auq, steer = [], [], {"interrupts": 0, "interrupt_redirects": 0, "rejections": 0, "rejection_reasons": 0}
-    sessions = set()
+def parse_ts(ts):
+    """ISO-8601 (Z = UTC) -> local naive datetime, or None."""
+    try:
+        return dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().replace(tzinfo=None)
+    except (ValueError, AttributeError):
+        return None
+
+
+def project_name(encoded):
+    """Claude Code folder-name style ('-Users-me-projects-app') -> short project name ('app')."""
+    return encoded.replace("-Users-", "/").split("-projects-")[-1]
+
+
+class Collector:
+    """Shared state for all readers: prompts, decisions, steering events, sessions."""
+
+    def __init__(self):
+        self.prompts, self.auq, self.sessions = [], [], set()
+        self.steer = {"interrupts": 0, "interrupt_redirects": 0, "rejections": 0, "rejection_reasons": 0}
+
+    def add_prompt(self, agent, project, session, t, prev_ai, h, prev, source):
+        own, pl, flags = classify(h, prev, source)
+        self.sessions.add((agent, session))
+        self.prompts.append({"agent": agent, "project": project, "session": (session or "")[:8], "ts": t.isoformat(timespec="minutes"),
+                             "prev_ai": prev_ai[-280:], "text": own[:600], "paste_lines": pl, "words": len(words(own)), "flags": flags})
+        return own
+
+    def add_decision(self, q, a, labels, note):
+        custom = bool(labels) and a not in labels and any(x not in labels for x in a.split(", "))
+        self.auq.append({"q": q[:160], "a": a[:200], "recommended": "(rec" in a.lower(), "custom": custom, "note": note[:200]})
+
+
+def read_claude(col, args, since, until):
     for f in sorted(glob.glob(os.path.join(CFG, "projects", "*", "*.jsonl"))):
         if os.path.getmtime(f) < since.timestamp():
             continue
-        project = os.path.basename(os.path.dirname(f)).replace("-Users-", "/").split("-projects-")[-1]
+        project = project_name(os.path.basename(os.path.dirname(f)))
         if args.project and args.project.lower() not in project.lower():
             continue
         prev, last_asst, pending_interrupt = "", "", False
@@ -110,14 +140,8 @@ def load(args):
                 d = json.loads(line)
             except ValueError:
                 continue
-            ts = d.get("timestamp")
-            if not ts:
-                continue
-            try:
-                t = dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().replace(tzinfo=None)
-            except ValueError:
-                continue
-            if not (since <= t < until) or d.get("isSidechain"):
+            t = parse_ts(d.get("timestamp"))
+            if t is None or not (since <= t < until) or d.get("isSidechain"):
                 continue
             if d.get("type") == "assistant":
                 c = d.get("message", {}).get("content")
@@ -129,11 +153,7 @@ def load(args):
             if isinstance(r, dict) and isinstance(r.get("answers"), dict):
                 opts = {q["question"]: [o["label"] for o in q.get("options", [])] for q in r.get("questions", [])}
                 for q, a in r["answers"].items():
-                    labels = opts.get(q, [])
-                    custom = bool(labels) and a not in labels and any(x not in labels for x in a.split(", "))
-                    note = (r.get("annotations") or {}).get(q, {}).get("notes", "")
-                    auq.append({"q": q[:160], "a": a[:200], "recommended": "(rec" in a.lower(),
-                                "custom": custom, "note": note[:200]})
+                    col.add_decision(q, a, opts.get(q, []), (r.get("annotations") or {}).get(q, {}).get("notes", ""))
             c = d.get("message", {}).get("content") if d.get("type") == "user" else None
             if isinstance(c, list):
                 for b in c:
@@ -141,28 +161,116 @@ def load(args):
                         bt = b.get("content")
                         bt = bt if isinstance(bt, str) else json.dumps(bt)
                         if bt.startswith("The user doesn't want to proceed"):
-                            steer["rejections"] += 1
+                            col.steer["rejections"] += 1
                             if "the user said:" in bt:
-                                steer["rejection_reasons"] += 1
+                                col.steer["rejection_reasons"] += 1
             h = human_text(d)
             if h is None:
-                steer["interrupts"] += 1
+                col.steer["interrupts"] += 1
                 pending_interrupt = True
                 continue
             if not h:
                 continue
-            sessions.add(d.get("sessionId"))
-            own, pl, flags = classify(h, prev, d.get("promptSource"))
+            own = col.add_prompt("claude", project, d.get("sessionId"), t, last_asst, h, prev, d.get("promptSource"))
             if pending_interrupt and len(words(own)) >= 5:
-                steer["interrupt_redirects"] += 1
+                col.steer["interrupt_redirects"] += 1
             pending_interrupt = False
-            prompts.append({"project": project, "session": (d.get("sessionId") or "")[:8], "ts": t.isoformat(timespec="minutes"),
-                            "prev_ai": last_asst[-280:], "text": own[:600], "paste_lines": pl, "words": len(words(own)), "flags": flags})
             prev = h
-    prompts.sort(key=lambda p: p["ts"])
-    for i, p in enumerate(prompts):
+
+
+def codex_answers(output):
+    """Best-effort parse of a request_user_input result -> {question: answer}. The payload shape is unverified."""
+    try:
+        o = json.loads(output) if isinstance(output, str) else output
+    except ValueError:
+        return {}
+    o = o.get("answers", o) if isinstance(o, dict) else {}
+    out = {}
+    for q, a in (o.items() if isinstance(o, dict) else []):
+        if isinstance(a, dict):
+            a = a.get("answers", a.get("answer", ""))
+        if isinstance(a, list):
+            a = ", ".join(map(str, a))
+        out[str(q)] = str(a)
+    return out
+
+
+def read_codex(col, args, since, until):
+    files = sorted(glob.glob(os.path.join(CODEX, "sessions", "*", "*", "*", "rollout-*.jsonl"))
+                   + glob.glob(os.path.join(CODEX, "archived_sessions", "rollout-*.jsonl")))
+    seen = set()
+    for f in files:
+        if os.path.getmtime(f) < since.timestamp():
+            continue
+        meta, project = None, ""
+        prev, last_ai, pending_interrupt, pending_reject = "", "", False, False
+        questions = {}
+        for line in open(f, errors="replace"):
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            kind, pl = d.get("type"), d.get("payload") if isinstance(d.get("payload"), dict) else {}
+            if kind == "session_meta" and meta is None:
+                meta = pl
+                project = project_name(re.sub(r"[^A-Za-z0-9]", "-", pl.get("cwd") or ""))
+                continue
+            if meta is None or meta.get("thread_source") == "subagent":
+                break  # agent-spawned thread: not human input
+            if args.project and args.project.lower() not in project.lower():
+                break
+            t = parse_ts(d.get("timestamp"))
+            if t is None or not (since <= t < until):
+                continue
+            if kind == "event_msg" and pl.get("type") == "item_completed":
+                item = pl.get("item") or {}
+                text = "\n".join(c.get("text", "") for c in item.get("content") or [] if isinstance(c, dict) and c.get("type") == "text").strip()
+                if item.get("type") == "AgentMessage" and text:
+                    last_ai = text
+                elif item.get("type") == "UserMessage" and text and item.get("id") not in seen:
+                    seen.add(item.get("id"))
+                    own = col.add_prompt("codex", project, meta.get("id"), t, last_ai, text, prev, None)
+                    if pending_interrupt and len(words(own)) >= 5:
+                        col.steer["interrupt_redirects"] += 1
+                    if pending_reject and len(words(own)) >= 5:
+                        col.steer["rejection_reasons"] += 1
+                    pending_interrupt = pending_reject = False
+                    prev = text
+            elif kind == "event_msg" and pl.get("type") == "turn_aborted" and pl.get("reason") == "interrupted":
+                col.steer["interrupts"] += 1
+                pending_interrupt = True
+            elif kind == "response_item" and pl.get("type") == "function_call" and pl.get("name") == "request_user_input":
+                try:
+                    qs = json.loads(pl.get("arguments") or "{}").get("questions") or []
+                except (ValueError, AttributeError):
+                    qs = []
+                questions[pl.get("call_id")] = {str(q.get("question", "")): [str(o.get("label", "")) for o in q.get("options") or [] if isinstance(o, dict)]
+                                                for q in qs if isinstance(q, dict)}
+            elif kind == "response_item" and pl.get("type") in ("function_call_output", "custom_tool_call_output"):
+                out = pl.get("output")
+                if pl.get("call_id") in questions:
+                    labels = questions.pop(pl.get("call_id"))
+                    for q, a in codex_answers(out).items():
+                        col.add_decision(q, a, labels.get(q, []), "")
+                    continue
+                text = out if isinstance(out, str) else json.dumps(out)
+                if "rejected by user" in text:
+                    col.steer["rejections"] += 1
+                    pending_reject = True
+
+
+def load(args):
+    since = dt.datetime.fromisoformat(args.since) if args.since else dt.datetime.now() - dt.timedelta(days=args.days)
+    until = dt.datetime.fromisoformat(args.until) + dt.timedelta(days=1) if args.until else dt.datetime.now() + dt.timedelta(days=1)
+    col = Collector()
+    if args.source in ("all", "claude"):
+        read_claude(col, args, since, until)
+    if args.source in ("all", "codex"):
+        read_codex(col, args, since, until)
+    col.prompts.sort(key=lambda p: p["ts"])
+    for i, p in enumerate(col.prompts):
         p["id"] = f"p{i}"
-    return since, until, prompts, auq, steer, sessions
+    return since, until, col.prompts, col.auq, col.steer, col.sessions
 
 
 def auto_scores(prompts, auq, steer):
@@ -199,8 +307,12 @@ def sample(prompts, k):
 
 def cmd_extract(args):
     since, until, prompts, auq, steer, sessions = load(args)
-    by_proj = {}
+    by_proj, by_agent = {}, {}
     for p in prompts:
+        a = by_agent.setdefault(p["agent"], {"prompts": 0, "sessions": 0, "rubber": 0, "repeat": 0, "bare_paste": 0})
+        a["prompts"] += 1
+        for f in ("rubber", "repeat", "bare_paste"):
+            a[f] += f in p["flags"]
         b = by_proj.setdefault(p["project"], {"prompts": 0, "rubber": 0, "repeat": 0, "bare_paste": 0})
         b["prompts"] += 1
         for f in ("rubber", "repeat", "bare_paste"):
@@ -211,9 +323,12 @@ def cmd_extract(args):
         "flag_counts": {f: sum(f in p["flags"] for p in prompts) for f in ("rubber", "repeat", "paste", "bare_paste", "delegate")},
         "steering_events": steer, "auq_count": len(auq),
         "auq_recommended": sum(a["recommended"] for a in auq), "auq_custom_or_note": sum(a["custom"] or bool(a["note"]) for a in auq),
-        "auto": auto_scores(prompts, auq, steer), "by_project": by_proj,
+        "auto": auto_scores(prompts, auq, steer), "by_project": by_proj, "by_agent": by_agent, "source": args.source,
         "auq": auq[-60:], "samples": [] if args.quick else sample(prompts, args.sample), "quick": bool(args.quick),
     }
+    for agent, sid in sessions:
+        if agent in by_agent:
+            by_agent[agent]["sessions"] += 1
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     json.dump(out, open(args.out, "w"), indent=1)
     print(f"{len(prompts)} prompts, {len(sessions)} sessions, "
@@ -252,6 +367,8 @@ def cmd_report(args):
     overall, final = merge(data, judg)
     print(f"\nARE YOU A MEAT PROXY?  {data['range'][0]} .. {data['range'][1]}  "
           f"({data['prompt_count']} prompts, {data['sessions']} sessions)\n")
+    if data.get("by_agent"):
+        print("Agents: " + " · ".join(f"{AGENTS.get(k, k)} {v['prompts']} prompts" for k, v in sorted(data["by_agent"].items(), key=lambda x: -x[1]["prompts"])) + "\n")
     print(f"MEAT-PROXY SCORE  {overall:>3}/100  [{bar(overall)}]  {verdict(overall)}  (100 = fully a meat proxy)\n")
     print("Metric scores: higher = better human input.\n")
     print(f"| {'Metric':<30} | {'Wt':>3} | {'Score':>5} | {'':20} | Source |")
@@ -288,13 +405,13 @@ def record_history(path, run_id, data, overall, final, quick):
                 pass
     rows = [r for r in rows if r.get("id") != run_id]
     me = {"id": run_id, "ts": dt.datetime.now().isoformat(timespec="minutes"), "range": data["range"],
-          "project": data.get("filter_project"), "quick": quick, "prompts": data["prompt_count"],
+          "project": data.get("filter_project"), "source": data.get("source", "all"), "quick": quick, "prompts": data["prompt_count"],
           "overall": overall, "metrics": final}
     rows.append(me)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "w") as f:
         f.writelines(json.dumps(r) + "\n" for r in rows)
-    same = [r for r in rows if r.get("project") == me["project"] and r.get("quick") == quick]
+    same = [r for r in rows if r.get("project") == me["project"] and r.get("source", "all") == me["source"] and r.get("quick") == quick]
     return sorted(same, key=lambda r: r["ts"])[-8:]
 
 
@@ -392,6 +509,9 @@ def render_html(data, judg, overall, final, quick=False, trend=()):
     proj = "".join(f"<tr><td class=trunc title='{e(p)}'>{e(p)}</td><td class=num>{b['prompts']}</td><td class=num>{pct(b['rubber'], b['prompts'])}</td>"
                    f"<td class=num>{pct(b['repeat'], b['prompts'])}</td><td class=num>{b['bare_paste']}</td></tr>"
                    for p, b in sorted(data["by_project"].items(), key=lambda x: -x[1]["prompts"]))
+    agents = "".join(f"<tr><td>{e(AGENTS.get(k, k))}</td><td class=num>{b['prompts']}</td><td class=num>{b['sessions']}</td><td class=num>{pct(b['rubber'], b['prompts'])}</td>"
+                     f"<td class=num>{pct(b['repeat'], b['prompts'])}</td><td class=num>{b['bare_paste']}</td></tr>"
+                     for k, b in sorted(data.get("by_agent", {}).items(), key=lambda x: -x[1]["prompts"]))
     tips = "".join(f"<li>{e(t)}</li>" for t in judg.get("tips", []))
     fc, st = data["flag_counts"], data["steering_events"]
     kpis = [
@@ -490,6 +610,9 @@ ol{{margin:0;padding-left:20px}} ol li{{padding:6px 0;border-bottom:1px solid va
 <div class=shareside><p class=why>The card shows only scores: no prompt text.</p>
 <button type=button class=btn id=dl>Download PNG</button> <button type=button class="btn ghost" id=cp>Copy share text</button>
 <p class=sharetext id=st>{e(share)}</p></div></div></div>
+<div class=card><h2>By agent · automatic signals</h2><div class=tw><table>
+<colgroup><col style="width:34%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:14%"></colgroup>
+<thead><tr><th>Agent</th><th class=num>Prompts</th><th class=num>Sessions</th><th class=num>Rubber %</th><th class=num>Repeat %</th><th class=num>Bare pastes</th></tr></thead><tbody>{agents}</tbody></table></div></div>
 <div class=card><h2>By project · automatic signals</h2><div class=tw><table>
 <colgroup><col style="width:44%"><col style="width:14%"><col style="width:14%"><col style="width:14%"><col style="width:14%"></colgroup>
 <thead><tr><th>Project</th><th class=num>Prompts</th><th class=num>Rubber %</th><th class=num>Repeat %</th><th class=num>Bare pastes</th></tr></thead><tbody>{proj}</tbody></table></div></div>
@@ -550,6 +673,38 @@ def selftest():
         tr = record_history(h, "b", d, 30, {}, False)
         assert [r["overall"] for r in tr] == [40, 30] and "-10, better" in trend_text(tr)
         assert len(record_history(h, "b", d, 25, {}, False)) == 2   # same run id is replaced, not added
+    # Codex reader: user thread counted, subagent thread skipped, duplicate item ids counted once
+    global CODEX
+    with tempfile.TemporaryDirectory() as t:
+        old, CODEX = CODEX, t
+        day = os.path.join(t, "sessions", "2026", "01", "15"); os.makedirs(day)
+        ts = lambda m: f"2026-01-15T12:{m:02d}:00Z"
+        um = lambda m, i, x: {"timestamp": ts(m), "type": "event_msg", "payload": {"type": "item_completed", "item": {"type": "UserMessage", "id": i, "content": [{"type": "text", "text": x}]}}}
+        user = [{"timestamp": ts(0), "type": "session_meta", "payload": {"id": "thread-1", "cwd": "/Users/me/projects/demo-app", "thread_source": "user"}},
+                um(1, "u1", "Add CSV export; done when the e2e test passes"),
+                {"timestamp": ts(2), "type": "event_msg", "payload": {"type": "item_completed", "item": {"type": "AgentMessage", "content": [{"type": "text", "text": "Done."}]}}},
+                {"timestamp": ts(3), "type": "event_msg", "payload": {"type": "turn_aborted", "reason": "interrupted"}},
+                um(4, "u2", "stop, keep the old date format please"),
+                {"timestamp": ts(5), "type": "response_item", "payload": {"type": "function_call_output", "call_id": "c1", "output": "exec command rejected by user"}},
+                um(6, "u3", "use the shared helper in utils instead"),
+                {"timestamp": ts(7), "type": "response_item", "payload": {"type": "function_call", "name": "request_user_input", "call_id": "q1",
+                 "arguments": json.dumps({"questions": [{"question": "Format?", "options": [{"label": "CSV (Recommended)"}, {"label": "XLSX"}]}]})}},
+                {"timestamp": ts(8), "type": "response_item", "payload": {"type": "function_call_output", "call_id": "q1", "output": json.dumps({"answers": {"Format?": {"answers": ["XLSX"]}}})}},
+                um(9, "u2", "stop, keep the old date format please"),
+                um(10, "u4", "ok")]
+        sub = [{"timestamp": ts(0), "type": "session_meta", "payload": {"id": "thread-2", "cwd": "/x", "thread_source": "subagent"}}, um(1, "s1", "agent text")]
+        for name, rows in (("rollout-a.jsonl", user), ("rollout-b.jsonl", sub)):
+            with open(os.path.join(day, name), "w") as f:
+                f.write("\n".join(json.dumps(r) for r in rows) + "\n")
+        col = Collector()
+        read_codex(col, argparse.Namespace(project=None), dt.datetime(2026, 1, 1), dt.datetime(2026, 2, 1))
+        CODEX = old
+    assert [x["text"] for x in col.prompts] == ["Add CSV export; done when the e2e test passes", "stop, keep the old date format please",
+                                                 "use the shared helper in utils instead", "ok"], col.prompts
+    assert col.prompts[1]["prev_ai"] == "Done." and col.prompts[0]["project"] == "demo-app" and "rubber" in col.prompts[3]["flags"]
+    assert col.steer == {"interrupts": 1, "interrupt_redirects": 1, "rejections": 1, "rejection_reasons": 1}, col.steer
+    assert col.auq == [{"q": "Format?", "a": "XLSX", "recommended": False, "custom": False, "note": ""}], col.auq
+    assert col.sessions == {("codex", "thread-1")}
     svg = render_card(d, 28, {k: 50 for k in METRICS}, False)
     assert svg.startswith("<svg") and "28" in svg and INSTALL in svg and "Co-pilot" in svg
     print("selftest ok")
@@ -562,6 +717,7 @@ if __name__ == "__main__":
     x.add_argument("--days", type=int, default=7)
     x.add_argument("--since"), x.add_argument("--until"), x.add_argument("--project")
     x.add_argument("--sample", type=int, default=150)
+    x.add_argument("--source", choices=["all", "claude", "codex"], default="all", help="which agents' history to read")
     x.add_argument("--quick", action="store_true", help="automatic metrics only: no prompt samples for LLM judging")
     x.add_argument("--out", required=True)
     r = sp.add_parser("report")

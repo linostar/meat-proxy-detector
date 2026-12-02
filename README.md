@@ -68,7 +68,7 @@ saved sessions (*.jsonl) ──► script: extract ──► data.json ──►
                                                        terminal table + report.html
 ```
 
-1. **Extract (script).** The script reads the session files that Claude Code already saves in `~/.claude/projects/`. It keeps only your real prompts. It skips system messages, agent messages, task notifications and compaction summaries. It finds:
+1. **Extract (script).** The script reads the session files that Claude Code (`~/.claude/projects/`) and Codex (`~/.codex/sessions/`) already save. It keeps only your real prompts; for Codex it skips agent-spawned threads. It skips system messages, agent messages, task notifications and compaction summaries. It finds:
    - rubber stamps, repeats and bare pastes,
    - interrupts and tool rejections, and whether a reason or a new direction followed,
    - your answers to Claude's multiple-choice questions: default picks, custom answers and notes.
@@ -103,7 +103,28 @@ Or install it with the [skills CLI](https://skills.sh): `npx skills add linostar
 
 The plugin adds 1 skill, with no hooks, agents or MCP servers. It adds about 130 tokens to each session (the skill description), plus about 1.3k tokens each time you run it.
 
-**Requirements:** Claude Code and Python 3.9+. The script uses only the Python standard library.
+**Requirements:** Python 3.9+ and one of the agents below. The script uses only the Python standard library.
+
+### Other agents: Codex, Cursor, Antigravity
+
+The skill also runs in other agents. It always scores your **Claude Code and Codex** history, whichever agent runs it.
+
+| Agent | Install | History it can score |
+|---|---|---|
+| Claude Code | `/plugin install meat-proxy-detector --marketplace linostar/meat-proxy-detector` | ✅ |
+| Codex | `npx skills add linostar/meat-proxy-detector -a codex` (or copy `skills/meat-proxy-detector/` to `~/.codex/skills/`). Then ask "am I a meat proxy?" or use `$meat-proxy-detector`. | ✅ |
+| Cursor | `npx skills add linostar/meat-proxy-detector -a cursor` (or copy to `~/.cursor/skills/`) | ❌ Cursor chats are not readable (newer versions encrypt them) |
+| Antigravity | `npx skills add linostar/meat-proxy-detector -a antigravity` (or `-a antigravity-cli`) | ❌ Antigravity encrypts its conversations |
+
+Outside Claude Code, reports go to `~/.meat-proxy-detector/reports/`. Codex's default sandbox may ask you to approve the write there.
+
+| Signal | Claude Code | Codex |
+|---|---|---|
+| Prompts, previous AI message | ✅ | ✅ |
+| Interrupts | ✅ | ✅ |
+| Tool rejections | ✅ (with inline reason) | ✅ (reason = your next prompt of 5+ words) |
+| Multiple-choice answers | ✅ | ⚠️ best effort (format not documented) |
+| Accepted autosuggestions | ✅ | ✗ (not recorded) |
 
 ### Editions
 
@@ -119,6 +140,7 @@ Both editions use the same rules, scores, report and card.
 ```
 /meat-proxy-detector                                   # all projects, last 7 days
 /meat-proxy-detector --quick                           # automatic metrics only, in seconds
+/meat-proxy-detector --source codex --days 30          # only Codex history
 /meat-proxy-detector --days 30
 /meat-proxy-detector --since 2026-11-01 --until 2026-11-30
 /meat-proxy-detector --project my-app --days 90
@@ -132,6 +154,7 @@ You can also ask in plain words, for example "am I a meat proxy?".
 | Parameter | Default | Effect |
 |---|---|---|
 | `--quick` | off | Scores only the automatic metrics, in a few seconds, with no LLM judging and no prompt samples sent to Claude. Use it for a fast first look. Quick scores have their own trend, separate from full runs. |
+| `--source all\|claude\|codex` | `all` | Which agents' history to read |
 | `--days N` | `7` | Scores the last N days |
 | `--since YYYY-MM-DD` | — | Start date (inclusive). If you give it, `--days` is ignored. |
 | `--until YYYY-MM-DD` | today | End date (inclusive) |
@@ -184,7 +207,7 @@ directory/meat-proxy-detector/   # directory edition: a separate plugin, no scri
     assets/card-template.svg
 ```
 
-When you change the script's rules or output, update `directory/.../references/spec.md`. Make the test cases again from the script, so that both editions stay the same.
+When you change the script's rules or output, update `directory/.../references/spec.md`, then run `python3 tools/build_templates.py` and `python3 tools/gen_test_cases.py skills/meat-proxy-detector/scripts/meat_proxy_detector.py directory/meat-proxy-detector/skills/meat-proxy-detector/references/test-cases.md`, and increase the version. Both editions then stay the same.
 
 To make the screenshots again, render the demo data and take screenshots of `card.svg` (1200×630) and `report.html`:
 

@@ -68,6 +68,9 @@ ol{margin:0;padding-left:20px} ol li{padding:6px 0;border-bottom:1px solid var(-
 <div class=shareside><p class=why>The card shows only scores: no prompt text.</p>
 <button type=button class=btn id=dl>Download PNG</button> <button type=button class="btn ghost" id=cp>Copy share text</button>
 <p class=sharetext id=st>{{SHARE_TEXT}}</p></div></div></div>
+<div class=card><h2>By agent · automatic signals</h2><div class=tw><table>
+<colgroup><col style="width:34%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:14%"></colgroup>
+<thead><tr><th>Agent</th><th class=num>Prompts</th><th class=num>Sessions</th><th class=num>Rubber %</th><th class=num>Repeat %</th><th class=num>Bare pastes</th></tr></thead><tbody>{{AGENT_ROWS}}</tbody></table></div></div>
 <div class=card><h2>By project · automatic signals</h2><div class=tw><table>
 <colgroup><col style="width:44%"><col style="width:14%"><col style="width:14%"><col style="width:14%"><col style="width:14%"></colgroup>
 <thead><tr><th>Project</th><th class=num>Prompts</th><th class=num>Rubber %</th><th class=num>Repeat %</th><th class=num>Bare pastes</th></tr></thead><tbody>{{PROJECT_ROWS}}</tbody></table></div></div>

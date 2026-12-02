@@ -6,7 +6,7 @@ import importlib.util, json, os, subprocess, sys, tempfile, types
 ref, out = sys.argv[1], sys.argv[2]
 spec = importlib.util.spec_from_file_location("m", ref); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 J = lambda x: json.dumps(x, ensure_ascii=False)
-L = ["# Test cases (spec version 1.1.3)", "",
+L = ["# Test cases (spec version 1.2.0)", "",
      "The run-time engine MUST pass every case below before it reports any number. Expected values come from the reference implementation. "
      "Implement each table as assertions in a `selftest --assets DIR` command. If a case fails, fix the engine and run all cases again.", ""]
 
@@ -124,7 +124,7 @@ L += ["", f"- `trend_text([])` = `{m.trend_text([])}`",
 
 # 7. end-to-end fixture
 L += ["", "## 7. End-to-end fixture", "",
-      "Write these lines to `<tmp>/projects/-Users-me-projects-demo-app/s1.jsonl`, set `CLAUDE_CONFIG_DIR=<tmp>`, and run `extract --since 2026-01-01 --until 2026-01-31 --out <tmp>/data.json`. "
+      "Write these lines to `<tmp>/projects/-Users-me-projects-demo-app/s1.jsonl`, set `CLAUDE_CONFIG_DIR=<tmp>` and `CODEX_HOME=<tmp>/codex` (an empty folder that does not exist), and run `extract --since 2026-01-01 --until 2026-01-31 --out <tmp>/data.json`. "
       "The file's modification time must be after 2026-01-01; a newly written file is. Timestamps are UTC; the expected values hold for any local time zone, because all entries are on 2026-01-15 around noon UTC.", "", "```jsonl"]
 ts = lambda mi: f"2026-01-15T12:{mi:02d}:00Z"
 F = [
@@ -149,10 +149,10 @@ with tempfile.TemporaryDirectory() as t:
     pd = os.path.join(t, "projects", "-Users-me-projects-demo-app"); os.makedirs(pd)
     with open(os.path.join(pd, "s1.jsonl"), "w") as f:
         f.write("\n".join(json.dumps(x) for x in F) + "\n")
-    env = dict(os.environ, CLAUDE_CONFIG_DIR=t)
+    env = dict(os.environ, CLAUDE_CONFIG_DIR=t, CODEX_HOME=os.path.join(t, "codex"))
     subprocess.run([sys.executable, "-I", ref, "extract", "--since", "2026-01-01", "--until", "2026-01-31", "--out", os.path.join(t, "data.json")], env=env, check=True, capture_output=True)
     dd = json.load(open(os.path.join(t, "data.json")))
-keys = ["range", "filter_project", "sessions", "prompt_count", "flag_counts", "steering_events", "auq_count", "auq_recommended", "auq_custom_or_note", "auto", "by_project", "quick"]
+keys = ["range", "filter_project", "sessions", "prompt_count", "flag_counts", "steering_events", "auq_count", "auq_recommended", "auq_custom_or_note", "auto", "by_project", "by_agent", "source", "quick"]
 L += ["Expected `data.json` values:", "", "```json", json.dumps({k: dd[k] for k in keys}, indent=1), "```", "",
       "Expected prompts in `samples` (id, text, flags). All 7 prompts are sampled, because 7 <= `--sample` 150:", "", "| id | text | flags |", "|---|---|---|"]
 L += [f"| {p['id']} | `{J(p['text'])}` | `{J(p['flags'])}` |" for p in dd["samples"]]
@@ -178,7 +178,7 @@ with tempfile.TemporaryDirectory() as t:
     pd = os.path.join(t, "projects", "-Users-me-projects-demo-app"); os.makedirs(pd)
     with open(os.path.join(pd, "s1.jsonl"), "w") as f:
         f.write("\n".join(json.dumps(x) for x in F) + "\n")
-    env = dict(os.environ, CLAUDE_CONFIG_DIR=t)
+    env = dict(os.environ, CLAUDE_CONFIG_DIR=t, CODEX_HOME=os.path.join(t, "codex"))
     dp = os.path.join(t, "data.json"); jp = os.path.join(t, "judgments.json")
     subprocess.run([sys.executable, "-I", ref, "extract", "--since", "2026-01-01", "--until", "2026-01-31", "--out", dp], env=env, check=True, capture_output=True)
     json.dump(JUDG, open(jp, "w"))
@@ -189,5 +189,42 @@ with tempfile.TemporaryDirectory() as t:
         h = lambda fn: hashlib.sha256(open(os.path.join(w, "run", fn), "rb").read()).hexdigest()
         L += [f"### {name}", "", "Terminal output:", "", "```", r.stdout.replace(w, "<TMP>").rstrip("\n"), "```", "",
               f"- `report.html` SHA-256: `{h('report.html')}`", f"- `card.svg` SHA-256: `{h('card.svg')}`", ""]
+# 9. Codex fixture
+ts = lambda mi: f"2026-01-15T12:{mi:02d}:00Z"
+um = lambda mi, i, x: {"timestamp": ts(mi), "type": "event_msg", "payload": {"type": "item_completed", "item": {"type": "UserMessage", "id": i, "content": [{"type": "text", "text": x}]}}}
+CX_USER = [
+    {"timestamp": ts(0), "type": "session_meta", "payload": {"id": "thread-0001", "cwd": "/Users/me/projects/demo-app", "thread_source": "user"}},
+    um(1, "u1", "Add CSV export to the orders page; done when the e2e test passes"),
+    {"timestamp": ts(2), "type": "event_msg", "payload": {"type": "item_completed", "item": {"type": "AgentMessage", "content": [{"type": "text", "text": "Added an export button."}]}}},
+    {"timestamp": ts(3), "type": "event_msg", "payload": {"type": "turn_aborted", "reason": "interrupted"}},
+    um(4, "u2", "stop, keep the old date format please"),
+    {"timestamp": ts(5), "type": "response_item", "payload": {"type": "function_call_output", "call_id": "c1", "output": "exec command rejected by user"}},
+    um(6, "u3", "use the shared helper in utils instead"),
+    {"timestamp": ts(7), "type": "response_item", "payload": {"type": "function_call", "name": "request_user_input", "call_id": "q1",
+     "arguments": json.dumps({"questions": [{"question": "Format?", "options": [{"label": "CSV (Recommended)"}, {"label": "XLSX"}]}]})}},
+    {"timestamp": ts(8), "type": "response_item", "payload": {"type": "function_call_output", "call_id": "q1", "output": json.dumps({"answers": {"Format?": {"answers": ["XLSX"]}}})}},
+    um(9, "u2", "stop, keep the old date format please"),
+    {"timestamp": ts(10), "type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "c2", "output": "patch rejected by user"}},
+    um(11, "u4", "ok"),
+]
+CX_SUB = [{"timestamp": ts(0), "type": "session_meta", "payload": {"id": "thread-0002", "cwd": "/Users/me/projects/demo-app", "thread_source": "subagent"}},
+          um(1, "s1", "agent text that must be skipped")]
+L += ["## 9. Codex fixture", "",
+      "Write the lines below to `<tmp>/codex/sessions/2026/01/15/rollout-a.jsonl` (user thread) and `<tmp>/codex/sessions/2026/01/15/rollout-b.jsonl` (subagent thread). "
+      "Set `CLAUDE_CONFIG_DIR=<tmp>/claude` (an empty folder that does not exist) and `CODEX_HOME=<tmp>/codex`, and run `extract --since 2026-01-01 --until 2026-01-31 --out <tmp>/data.json` (default `--source all`).", "",
+      "`rollout-a.jsonl`:", "", "```jsonl"] + [json.dumps(x) for x in CX_USER] + ["```", "", "`rollout-b.jsonl`:", "", "```jsonl"] + [json.dumps(x) for x in CX_SUB] + ["```", ""]
+with tempfile.TemporaryDirectory() as t:
+    day = os.path.join(t, "codex", "sessions", "2026", "01", "15"); os.makedirs(day)
+    for name, rows in (("rollout-a.jsonl", CX_USER), ("rollout-b.jsonl", CX_SUB)):
+        with open(os.path.join(day, name), "w") as f:
+            f.write("\n".join(json.dumps(x) for x in rows) + "\n")
+    env = dict(os.environ, CLAUDE_CONFIG_DIR=os.path.join(t, "claude"), CODEX_HOME=os.path.join(t, "codex"))
+    subprocess.run([sys.executable, "-I", ref, "extract", "--since", "2026-01-01", "--until", "2026-01-31", "--out", os.path.join(t, "data.json")], env=env, check=True, capture_output=True)
+    cx = json.load(open(os.path.join(t, "data.json")))
+L += ["Expected `data.json` values:", "", "```json", json.dumps({k: cx[k] for k in keys}, indent=1), "```", "",
+      "Expected prompts in `samples` (id, agent, project, prev_ai, text, flags):", "", "| id | agent | project | prev_ai | text | flags |", "|---|---|---|---|---|---|"]
+L += [f"| {x['id']} | {x['agent']} | {x['project']} | `{J(x['prev_ai'])}` | `{J(x['text'])}` | `{J(x['flags'])}` |" for x in cx["samples"]]
+L += ["", "Expected decisions (`auq`):", "", "```json", json.dumps(cx["auq"]), "```", "",
+      "With `--source claude` on the same folders, `prompt_count` MUST be 0. With `--source codex`, the values MUST equal the ones above, except `source`.", ""]
 open(out, "w").write("\n".join(L) + "\n")
 print("cases:", sum(1 for l in L if l.startswith("| ") and not l.startswith("| #") and not l.startswith("| id") and not l.startswith("| k") and not l.startswith("| step")))

@@ -2,7 +2,7 @@
 
 Meat Proxy Detector ("the plugin") is a Claude Code plugin by Anas El Husseini. This policy covers both editions: the script edition (repository root) and the directory edition (`directory/meat-proxy-detector/`).
 
-Effective date: 2 December 2026.
+Effective date: 2 December 2026 (updated for version 1.2.0: Codex history).
 
 ## Summary
 
@@ -13,12 +13,13 @@ The plugin runs only on your computer. The publisher does not collect, receive, 
 | Data | Where | Why |
 |---|---|---|
 | Your Claude Code session files | `<config>/projects/*/*.jsonl`. `<config>` is `CLAUDE_CONFIG_DIR`, or `~/.claude`. | To find your prompts, interrupts, tool rejections and answers to Claude's questions, and to score them |
+| Your Codex session files | `<codex>/sessions/*/*/*/rollout-*.jsonl` and `<codex>/archived_sessions/`. `<codex>` is `CODEX_HOME`, or `~/.codex`. | The same, for your Codex sessions. Agent-spawned (subagent) threads are skipped. |
 
-The plugin reads only the date range and projects that you select.
+The plugin reads only the date range, projects and agents (`--source`) that you select. It does not read Cursor or Antigravity data.
 
 ## Data the plugin writes
 
-All files stay on your computer, in `<config>/meat-proxy-detector-reports/`:
+All files stay on your computer, in `<config>/meat-proxy-detector-reports/` when the skill runs in Claude Code, or in `~/.meat-proxy-detector/reports/` when it runs in another agent (Codex, Cursor, Antigravity):
 
 | File | Content |
 |---|---|
@@ -33,7 +34,7 @@ The plugin never deletes these files by itself. You can delete them at any time.
 
 ## Data shared with Claude
 
-For the judgment metrics, the plugin gives up to 150 prompt samples to Claude in your own Claude Code session. Anthropic's terms and privacy policy for Claude Code cover that session. The publisher does not see it. With `--quick`, no prompt samples are given to Claude.
+For the judgment metrics, the plugin gives up to 150 prompt samples to the AI agent that runs the skill, in your own session (for example Claude in Claude Code, or the model in Codex, Cursor or Antigravity). That agent's own terms and privacy policy cover that session. The publisher does not see it. With `--quick`, no prompt samples are given to Claude.
 
 ## Data shared with the publisher or third parties
 

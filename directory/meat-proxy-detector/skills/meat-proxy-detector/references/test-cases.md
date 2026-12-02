@@ -1,4 +1,4 @@
-# Test cases (spec version 1.1.3)
+# Test cases (spec version 1.2.0)
 
 The run-time engine MUST pass every case below before it reports any number. Expected values come from the reference implementation. Implement each table as assertions in a `selftest --assets DIR` command. If a case fails, fix the engine and run all cases again.
 
@@ -114,7 +114,7 @@ Steps, on an empty history file (run ids `a`, `x`, `b`; `x` is a quick run):
 
 ## 7. End-to-end fixture
 
-Write these lines to `<tmp>/projects/-Users-me-projects-demo-app/s1.jsonl`, set `CLAUDE_CONFIG_DIR=<tmp>`, and run `extract --since 2026-01-01 --until 2026-01-31 --out <tmp>/data.json`. The file's modification time must be after 2026-01-01; a newly written file is. Timestamps are UTC; the expected values hold for any local time zone, because all entries are on 2026-01-15 around noon UTC.
+Write these lines to `<tmp>/projects/-Users-me-projects-demo-app/s1.jsonl`, set `CLAUDE_CONFIG_DIR=<tmp>` and `CODEX_HOME=<tmp>/codex` (an empty folder that does not exist), and run `extract --since 2026-01-01 --until 2026-01-31 --out <tmp>/data.json`. The file's modification time must be after 2026-01-01; a newly written file is. Timestamps are UTC; the expected values hold for any local time zone, because all entries are on 2026-01-15 around noon UTC.
 
 ```jsonl
 {"type": "user", "timestamp": "2026-01-15T12:00:00Z", "sessionId": "sess-0001", "origin": {"kind": "human"}, "message": {"content": "Add CSV export to the orders page; done when the e2e test downloads all 9 columns"}}
@@ -176,6 +176,16 @@ Expected `data.json` values:
    "bare_paste": 1
   }
  },
+ "by_agent": {
+  "claude": {
+   "prompts": 7,
+   "sessions": 1,
+   "rubber": 2,
+   "repeat": 1,
+   "bare_paste": 1
+  }
+ },
+ "source": "all",
  "quick": false
 }
 ```
@@ -219,6 +229,8 @@ Terminal output:
 
 ARE YOU A MEAT PROXY?  2026-01-01 .. 2026-01-31  (7 prompts, 1 sessions)
 
+Agents: Claude Code 7 prompts
+
 MEAT-PROXY SCORE   52/100  [##########..........]  Passenger  (100 = fully a meat proxy)
 
 Metric scores: higher = better human input.
@@ -242,7 +254,7 @@ HTML report: <TMP>/run/report.html
 Score card:  <TMP>/run/card.svg  (PNG download button in the HTML report)
 ```
 
-- `report.html` SHA-256: `7bbd6d5aa62d6920925e907756649867e679929493507dc199946e050b759250`
+- `report.html` SHA-256: `a712bf4beef34c12edc7d80890b12574ef5aa5aaa4ea52e1717e1be6a4af7095`
 - `card.svg` SHA-256: `bba9a118109b84951ef921ff508956f1fb65087f094e5fbd940ce2a528a7886e`
 
 ### G2
@@ -252,6 +264,8 @@ Terminal output:
 ```
 
 ARE YOU A MEAT PROXY?  2026-01-01 .. 2026-01-31  (7 prompts, 1 sessions)
+
+Agents: Claude Code 7 prompts
 
 MEAT-PROXY SCORE   60/100  [############........]  Passenger  (100 = fully a meat proxy)
 
@@ -277,6 +291,107 @@ HTML report: <TMP>/run/report.html
 Score card:  <TMP>/run/card.svg  (PNG download button in the HTML report)
 ```
 
-- `report.html` SHA-256: `0f06ec0d0cd6274fa78d05cf9e2bb2a78de508040e33052b281a96f902e4ec28`
+- `report.html` SHA-256: `a532660ee8246f8bfa5fdc029c1bae4182e2b595acef5e02f6f4825794818787`
 - `card.svg` SHA-256: `e818b08f7cebca4f1218e567e3a8b2e38207d61d2d2a6d52a3996308c330b477`
+
+## 9. Codex fixture
+
+Write the lines below to `<tmp>/codex/sessions/2026/01/15/rollout-a.jsonl` (user thread) and `<tmp>/codex/sessions/2026/01/15/rollout-b.jsonl` (subagent thread). Set `CLAUDE_CONFIG_DIR=<tmp>/claude` (an empty folder that does not exist) and `CODEX_HOME=<tmp>/codex`, and run `extract --since 2026-01-01 --until 2026-01-31 --out <tmp>/data.json` (default `--source all`).
+
+`rollout-a.jsonl`:
+
+```jsonl
+{"timestamp": "2026-01-15T12:00:00Z", "type": "session_meta", "payload": {"id": "thread-0001", "cwd": "/Users/me/projects/demo-app", "thread_source": "user"}}
+{"timestamp": "2026-01-15T12:01:00Z", "type": "event_msg", "payload": {"type": "item_completed", "item": {"type": "UserMessage", "id": "u1", "content": [{"type": "text", "text": "Add CSV export to the orders page; done when the e2e test passes"}]}}}
+{"timestamp": "2026-01-15T12:02:00Z", "type": "event_msg", "payload": {"type": "item_completed", "item": {"type": "AgentMessage", "content": [{"type": "text", "text": "Added an export button."}]}}}
+{"timestamp": "2026-01-15T12:03:00Z", "type": "event_msg", "payload": {"type": "turn_aborted", "reason": "interrupted"}}
+{"timestamp": "2026-01-15T12:04:00Z", "type": "event_msg", "payload": {"type": "item_completed", "item": {"type": "UserMessage", "id": "u2", "content": [{"type": "text", "text": "stop, keep the old date format please"}]}}}
+{"timestamp": "2026-01-15T12:05:00Z", "type": "response_item", "payload": {"type": "function_call_output", "call_id": "c1", "output": "exec command rejected by user"}}
+{"timestamp": "2026-01-15T12:06:00Z", "type": "event_msg", "payload": {"type": "item_completed", "item": {"type": "UserMessage", "id": "u3", "content": [{"type": "text", "text": "use the shared helper in utils instead"}]}}}
+{"timestamp": "2026-01-15T12:07:00Z", "type": "response_item", "payload": {"type": "function_call", "name": "request_user_input", "call_id": "q1", "arguments": "{\"questions\": [{\"question\": \"Format?\", \"options\": [{\"label\": \"CSV (Recommended)\"}, {\"label\": \"XLSX\"}]}]}"}}
+{"timestamp": "2026-01-15T12:08:00Z", "type": "response_item", "payload": {"type": "function_call_output", "call_id": "q1", "output": "{\"answers\": {\"Format?\": {\"answers\": [\"XLSX\"]}}}"}}
+{"timestamp": "2026-01-15T12:09:00Z", "type": "event_msg", "payload": {"type": "item_completed", "item": {"type": "UserMessage", "id": "u2", "content": [{"type": "text", "text": "stop, keep the old date format please"}]}}}
+{"timestamp": "2026-01-15T12:10:00Z", "type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "c2", "output": "patch rejected by user"}}
+{"timestamp": "2026-01-15T12:11:00Z", "type": "event_msg", "payload": {"type": "item_completed", "item": {"type": "UserMessage", "id": "u4", "content": [{"type": "text", "text": "ok"}]}}}
+```
+
+`rollout-b.jsonl`:
+
+```jsonl
+{"timestamp": "2026-01-15T12:00:00Z", "type": "session_meta", "payload": {"id": "thread-0002", "cwd": "/Users/me/projects/demo-app", "thread_source": "subagent"}}
+{"timestamp": "2026-01-15T12:01:00Z", "type": "event_msg", "payload": {"type": "item_completed", "item": {"type": "UserMessage", "id": "s1", "content": [{"type": "text", "text": "agent text that must be skipped"}]}}}
+```
+
+Expected `data.json` values:
+
+```json
+{
+ "range": [
+  "2026-01-01",
+  "2026-01-31"
+ ],
+ "filter_project": null,
+ "sessions": 1,
+ "prompt_count": 4,
+ "flag_counts": {
+  "rubber": 1,
+  "repeat": 0,
+  "paste": 0,
+  "bare_paste": 0,
+  "delegate": 0
+ },
+ "steering_events": {
+  "interrupts": 1,
+  "interrupt_redirects": 1,
+  "rejections": 2,
+  "rejection_reasons": 1
+ },
+ "auq_count": 1,
+ "auq_recommended": 0,
+ "auq_custom_or_note": 0,
+ "auto": {
+  "own_words": null,
+  "rubber_stamp": 62,
+  "repetition": 100,
+  "decision_ownership": 70,
+  "steering": 67
+ },
+ "by_project": {
+  "demo-app": {
+   "prompts": 4,
+   "rubber": 1,
+   "repeat": 0,
+   "bare_paste": 0
+  }
+ },
+ "by_agent": {
+  "codex": {
+   "prompts": 4,
+   "sessions": 1,
+   "rubber": 1,
+   "repeat": 0,
+   "bare_paste": 0
+  }
+ },
+ "source": "all",
+ "quick": false
+}
+```
+
+Expected prompts in `samples` (id, agent, project, prev_ai, text, flags):
+
+| id | agent | project | prev_ai | text | flags |
+|---|---|---|---|---|---|
+| p0 | codex | demo-app | `""` | `"Add CSV export to the orders page; done when the e2e test passes"` | `[]` |
+| p1 | codex | demo-app | `"Added an export button."` | `"stop, keep the old date format please"` | `[]` |
+| p2 | codex | demo-app | `"Added an export button."` | `"use the shared helper in utils instead"` | `[]` |
+| p3 | codex | demo-app | `"Added an export button."` | `"ok"` | `["rubber"]` |
+
+Expected decisions (`auq`):
+
+```json
+[{"q": "Format?", "a": "XLSX", "recommended": false, "custom": false, "note": ""}]
+```
+
+With `--source claude` on the same folders, `prompt_count` MUST be 0. With `--source codex`, the values MUST equal the ones above, except `source`.
 
