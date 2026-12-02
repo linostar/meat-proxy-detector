@@ -2,7 +2,7 @@
   "name": "meat-proxy-detector",
   "displayName": "Meat Proxy Detector",
   "description": "Are you a meat proxy? Scores how much real value you add to your Claude Code sessions: overall 0-100 meat-proxy score, 10 metric scores, trend over time, shareable score card and HTML report. Local only.",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "icon": "./.claude-plugin/icon.png",
   "author": { "name": "Anas El Husseini", "url": "https://github.com/linostar" },
   "homepage": "https://github.com/linostar/meat-proxy-detector",

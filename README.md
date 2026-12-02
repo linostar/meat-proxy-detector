@@ -105,6 +105,15 @@ The plugin adds 1 skill, with no hooks, agents or MCP servers. It adds about 130
 
 **Requirements:** Claude Code and Python 3.9+. The script uses only the Python standard library.
 
+### Editions
+
+| Edition | Where | How it computes |
+|---|---|---|
+| **Script edition** (this marketplace and npx) | Repo root | A shipped, tested Python script. Exact and fast from the first run. |
+| **Directory edition** (Anthropic's plugin directory) | `directory/meat-proxy-detector/` | Ships no executable code. On the first run, Claude builds the engine from a written spec and test cases, proves it, and caches it. The results are the same as the script edition. |
+
+Both editions use the same rules, scores, report and card.
+
 ## Usage
 
 ```
@@ -164,7 +173,15 @@ skills/meat-proxy-detector/
 docs/
   card.png, report.png  # README screenshots
   demo/                 # fictional demo data for the screenshots
+directory/meat-proxy-detector/   # directory edition: a separate plugin, no scripts
+  .claude-plugin/plugin.json, icon.png
+  skills/meat-proxy-detector/
+    SKILL.md            # step 0 builds and tests the engine
+    references/spec.md, test-cases.md
+    assets/report-template.html, card-template.svg
 ```
+
+When you change the script's rules or output, update `directory/.../references/spec.md`. Make the test cases again from the script, so that both editions stay the same.
 
 To make the screenshots again, render the demo data and take screenshots of `card.svg` (1200×630) and `report.html`:
 

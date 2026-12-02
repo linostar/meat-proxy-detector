@@ -98,7 +98,7 @@ def load(args):
     until = dt.datetime.fromisoformat(args.until) + dt.timedelta(days=1) if args.until else dt.datetime.now() + dt.timedelta(days=1)
     prompts, auq, steer = [], [], {"interrupts": 0, "interrupt_redirects": 0, "rejections": 0, "rejection_reasons": 0}
     sessions = set()
-    for f in glob.glob(os.path.join(CFG, "projects", "*", "*.jsonl")):
+    for f in sorted(glob.glob(os.path.join(CFG, "projects", "*", "*.jsonl"))):
         if os.path.getmtime(f) < since.timestamp():
             continue
         project = os.path.basename(os.path.dirname(f)).replace("-Users-", "/").split("-projects-")[-1]
@@ -113,7 +113,10 @@ def load(args):
             ts = d.get("timestamp")
             if not ts:
                 continue
-            t = dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().replace(tzinfo=None)
+            try:
+                t = dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().replace(tzinfo=None)
+            except ValueError:
+                continue
             if not (since <= t < until) or d.get("isSidechain"):
                 continue
             if d.get("type") == "assistant":
