@@ -304,34 +304,52 @@ def trend_text(trend):
     return f"Trend: {prev['overall']} -> {cur['overall']} ({d:+d}, {word}) since the run on {prev['ts'][:10]}"
 
 
+# Material Design 3 dark scheme (baseline tonal palette)
+M3 = {"surface": "#141218", "container": "#211F26", "container_high": "#2B2930", "container_highest": "#36343B",
+      "on_surface": "#E6E0E9", "on_variant": "#CAC4D0", "outline": "#938F99", "outline_variant": "#49454F",
+      "primary": "#D0BCFF", "on_primary": "#381E72", "track": "#4A4458",
+      "good": "#7DDC9A", "warn": "#FFB870", "error": "#FFB4AB", "on_tone": "#1D1B20"}
+
+
+def m3_tone(v):
+    """M3 tone for a 0-100 metric (higher = better input)."""
+    return M3["outline"] if v is None else M3["error"] if v < 40 else M3["warn"] if v < 60 else M3["primary"] if v < 80 else M3["good"]
+
+
 def render_card(data, overall, final, quick):
-    """1200x630 share card. Scores only: no prompt text."""
-    e = html.escape
-    sc = color(100 - overall)
-    font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Helvetica,Arial,sans-serif"
+    """1200x630 share card, Material Design 3 dark theme. Scores only: no prompt text."""
+    e, c = html.escape, M3
+    tone = m3_tone(100 - overall)
+    band = verdict(overall)
+    font = "Roboto,'Google Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
     rows = []
     for i, (k, (label, _, _)) in enumerate(METRICS.items()):
-        v, y = final[k], 128 + i * 40
-        w = 0 if v is None else round(v / 100 * 220)
-        rows.append(f'<text x="590" y="{y + 15}" font-size="18" fill="#cbd5e1">{e(label)}</text>'
-                    f'<rect x="880" y="{y}" width="220" height="14" rx="7" fill="#1e293b"/>'
-                    f'<rect x="880" y="{y}" width="{w}" height="14" rx="7" fill="{color(v)}"/>'
-                    f'<text x="1150" y="{y + 15}" font-size="18" font-weight="700" fill="#f8fafc" text-anchor="end">{"N/A" if v is None else v}</text>')
+        v, y = final[k], 118 + i * 37
+        w = 0 if v is None else max(8, round(v / 100 * 190))
+        rows.append(f'<text x="636" y="{y + 6}" font-size="17" fill="{c["on_surface"]}">{e(label)}</text>'
+                    f'<rect x="900" y="{y - 2}" width="190" height="8" rx="4" fill="{c["track"]}"/>'
+                    + (f'<rect x="900" y="{y - 2}" width="{w}" height="8" rx="4" fill="{m3_tone(v)}"/>' if v is not None else "")
+                    + f'<text x="1124" y="{y + 7}" font-size="17" font-weight="500" fill="{c["on_surface"]}" text-anchor="end">{"N/A" if v is None else v}</text>')
     sub = f"{data['range'][0]} to {data['range'][1]} · {data['prompt_count']} prompts" + (" · quick mode" if quick else "")
+    chip_w = round(48 + 13.5 * len(band))
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="{font}">
-<rect width="1200" height="630" fill="#0b1120"/><rect width="1200" height="6" fill="#4f46e5"/>
-<text x="60" y="92" font-size="22" font-weight="700" letter-spacing="3" fill="#94a3b8">ARE YOU A MEAT PROXY?</text>
-<text x="56" y="300" font-size="190" font-weight="800" fill="{sc}">{overall}</text>
-<text x="{70 + 110 * len(str(overall))}" y="300" font-size="44" fill="#64748b">/100</text>
-<rect x="60" y="336" width="{40 + 15 * len(verdict(overall))}" height="50" rx="25" fill="{sc}"/>
-<text x="80" y="370" font-size="26" font-weight="700" fill="#fff">{verdict(overall)}</text>
-<text x="60" y="428" font-size="18" fill="#94a3b8">100 = fully a meat proxy · 0 = in full control</text>
-<text x="60" y="458" font-size="18" fill="#64748b">{e(sub)}</text>
-<text x="590" y="92" font-size="16" font-weight="700" letter-spacing="2" fill="#94a3b8">METRICS · HIGHER = BETTER INPUT</text>
+<rect width="1200" height="630" fill="{c["surface"]}"/>
+<rect x="40" y="40" width="540" height="436" rx="28" fill="{c["container"]}"/>
+<text x="80" y="100" font-size="22" font-weight="500" fill="{c["on_variant"]}">Are you a meat proxy?</text>
+<text x="74" y="290"><tspan font-size="168" font-weight="400" fill="{tone}" letter-spacing="-4">{overall}</tspan><tspan dx="10" font-size="40" fill="{c["outline"]}">/100</tspan></text>
+<rect x="80" y="322" width="{chip_w}" height="44" rx="12" fill="{tone}"/>
+<circle cx="102" cy="344" r="6" fill="{c["on_tone"]}"/>
+<text x="118" y="351" font-size="20" font-weight="500" fill="{c["on_tone"]}">{band}</text>
+<text x="80" y="410" font-size="17" fill="{c["on_variant"]}">100 = fully a meat proxy · 0 = in full control</text>
+<text x="80" y="440" font-size="16" fill="{c["outline"]}">{e(sub)}</text>
+<rect x="600" y="40" width="560" height="436" rx="28" fill="{c["container"]}"/>
+<text x="636" y="86" font-size="15" font-weight="500" letter-spacing="0.5" fill="{c["on_variant"]}">Metrics · higher = better input</text>
 {''.join(rows)}
-<rect x="0" y="540" width="1200" height="90" fill="#111a2e"/>
-<text x="60" y="580" font-size="20" fill="#e2e8f0" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">{e(INSTALL)}</text>
-<text x="60" y="608" font-size="16" fill="#818cf8">{SITE}</text>
+<rect x="40" y="500" width="1120" height="90" rx="28" fill="{c["container_high"]}"/>
+<rect x="64" y="522" width="46" height="46" rx="14" fill="{c["primary"]}"/>
+<text x="87" y="553" font-size="22" font-weight="700" fill="{c["on_primary"]}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace">&gt;_</text>
+<text x="130" y="542" font-size="18" fill="{c["on_surface"]}" font-family="'Roboto Mono',ui-monospace,SFMono-Regular,Menlo,monospace">{e(INSTALL)}</text>
+<text x="130" y="570" font-size="15" fill="{c["primary"]}">{SITE}</text>
 </svg>"""
 
 
