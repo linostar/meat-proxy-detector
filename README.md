@@ -1,5 +1,7 @@
 # Are you a meat proxy?
 
+[![Listed on ClaudePluginHub](https://www.claudepluginhub.com/badge/linostar-meat-proxy-detector)](https://www.claudepluginhub.com/plugins/linostar-meat-proxy-detector?ref=badge)
+
 A skill for Claude Code, Codex, Cursor and Antigravity that answers one question: **are you directing your AI agent, or only relaying messages to it?**
 
 A *meat proxy* is a human who only passes messages between the AI and the world. A meat proxy pastes tasks and errors, types "continue", accepts every default, and adds no judgment. The skill reads your saved Claude Code and Codex sessions and scores how much real value your prompts add.
