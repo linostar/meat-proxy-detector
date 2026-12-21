@@ -67,10 +67,9 @@ ol{margin:0;padding-left:20px} ol li{padding:6px 0;border-bottom:1px solid var(-
 {{TIPS_CARD}}
 <div class=card><h2>Share your score</h2><div class=share><div class=cardwrap id=card>{{CARD_SVG}}</div>
 <div class=shareside><p class=why>The card shows only scores: no prompt text.</p>
-<div class=actions><button type=button class=btn id=dl>Download PNG</button><button type=button class="btn ghost" id=cp>Copy share text</button>
-<a class="btn ghost" id=sx href="{{X_URL}}" target=_blank rel="noopener noreferrer">Share on X</a><a class="btn ghost" id=sli href="{{LINKEDIN_URL}}" target=_blank rel="noopener noreferrer">Share on LinkedIn</a></div>
+<div class=actions><button type=button class=btn id=dl>Download PNG</button><button type=button class="btn ghost" id=cp>Copy share text</button></div>
 <p class=sharetext id=st>{{SHARE_TEXT}}</p>
-<p class=why>Download the PNG first, then attach it to your post. Share on LinkedIn copies the share text, so you can paste it.</p></div></div></div>
+<p class=why>Download the PNG first, then attach it to your post.</p></div></div></div>
 <div class=card><h2>By agent · automatic signals</h2><div class=tw><table>
 <colgroup><col style="width:34%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:14%"></colgroup>
 <thead><tr><th>Agent</th><th class=num>Prompts</th><th class=num>Sessions</th><th class=num>Rubber %</th><th class=num>Repeat %</th><th class=num>Bare pastes</th></tr></thead><tbody>{{AGENT_ROWS}}</tbody></table></div></div>
@@ -89,7 +88,6 @@ function cardPng(cb) {
 }
 document.getElementById("dl").addEventListener("click", () => cardPng(b => {
   const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "meat-proxy-score.png"; a.click(); }));
-document.getElementById("sli").addEventListener("click", () => { try { navigator.clipboard.writeText(document.getElementById("st").textContent); } catch (_) {} });
 document.getElementById("cp").addEventListener("click", e => navigator.clipboard.writeText(document.getElementById("st").textContent)
   .then(() => { e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy share text", 1500); }));
 </script></body></html>

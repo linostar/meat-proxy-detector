@@ -6,6 +6,8 @@ writes: directory/meat-proxy-detector/skills/meat-proxy-detector/references/repo
 """
 import importlib.util, os, re
 
+os.environ["MPD_EDITION"] = "directory"
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REF = os.path.join(ROOT, "skills/meat-proxy-detector/scripts/meat_proxy_detector.py")
 OUT = os.path.join(ROOT, "directory/meat-proxy-detector/skills/meat-proxy-detector")
@@ -23,6 +25,8 @@ def fstring_body(func):
 
 
 def tokenize(body, pairs):
+    for name, value in m.DIRECTORY_SHARE.items():   # directory edition: fixed share section
+        body = body.replace("{" + name + "}", value)
     for expr, name in pairs:
         assert expr in body, (name, expr)
         body = body.replace(expr, "@@" + name + "@@")
@@ -33,7 +37,7 @@ def tokenize(body, pairs):
 body = tokenize(fstring_body("render_html"), [
     ("{''.join(rows)}", "METRIC_ROWS"), ("{bands}", "BANDS"), ("{card}", "CARD_SVG"),
     ("{e(judg.get('summary', '')) or ('Quick mode: automatic metrics only. Run without --quick for the full score.' if quick else '')}", "SUMMARY"),
-    ("{e(share)}", "SHARE_TEXT"), ("{e(x_url)}", "X_URL"), ("{e(li_url)}", "LINKEDIN_URL"),
+    ("{e(share)}", "SHARE_TEXT"),
     ("{f'<div class=card><h2>What to do next</h2><ol>{tips}</ol></div>' if tips else ''}", "TIPS_CARD"),
     ("{kpi}", "KPI_TILES"), ("{meta}", "META"), ("{overall}", "OVERALL"), ("{proj}", "PROJECT_ROWS"),
     ("{agents}", "AGENT_ROWS"), ("{sc}", "SCORE_COLOR"), ("{trend_html}", "TREND"), ("{verdict(overall)}", "BAND")])

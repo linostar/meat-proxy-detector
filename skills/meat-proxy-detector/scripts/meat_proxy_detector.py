@@ -390,8 +390,14 @@ def cmd_report(args):
     print(f"\nHTML report: {html_path}\nScore card:  {card_path}  (PNG download button in the HTML report)")
 
 
+# MPD_EDITION=directory renders the directory edition: no links to other sites and no install command
+# for another marketplace (directory policy). tools/ use it to build that edition's templates and tests.
+EDITION = os.environ.get("MPD_EDITION", "script")
 SITE = "github.com/linostar/meat-proxy-detector"
-INSTALL = "/plugin install meat-proxy-detector --marketplace linostar/meat-proxy-detector"
+INSTALL = ("Meat Proxy Detector · Claude Code plugin" if EDITION == "directory"
+           else "/plugin install meat-proxy-detector --marketplace linostar/meat-proxy-detector")
+# directory edition values of the share section parts that differ (build_templates.py puts them in the template)
+DIRECTORY_SHARE = {"share_links": "", "sli_js": "", "share_note": "Download the PNG first, then attach it to your post."}
 
 
 def record_history(path, run_id, data, overall, final, quick):
@@ -547,6 +553,14 @@ def render_html(data, judg, overall, final, quick=False, trend=()):
              f"Check how much you really steer your AI: https://{SITE}")
     x_url = "https://x.com/intent/post?" + urllib.parse.urlencode({"text": share})
     li_url = "https://www.linkedin.com/sharing/share-offsite/?" + urllib.parse.urlencode({"url": f"https://{SITE}"})
+    if EDITION == "directory":
+        share_links, sli_js, share_note = (DIRECTORY_SHARE[k] for k in ("share_links", "sli_js", "share_note"))
+    else:
+        share_links = (f'\n<a class="btn ghost" id=sx href="{e(x_url)}" target=_blank rel="noopener noreferrer">Share on X</a>'
+                       f'<a class="btn ghost" id=sli href="{e(li_url)}" target=_blank rel="noopener noreferrer">Share on LinkedIn</a>')
+        sli_js = ('document.getElementById("sli").addEventListener("click", () => { try { '
+                  'navigator.clipboard.writeText(document.getElementById("st").textContent); } catch (_) {} });\n')
+        share_note = "Download the PNG first, then attach it to your post. Share on LinkedIn copies the share text, so you can paste it."
     meta = f"{data['range'][0]} → {data['range'][1]} · {data['prompt_count']} prompts · {data['sessions']} sessions" + \
            (f" · project: {e(data['filter_project'])}" if data.get("filter_project") else "")
     return f"""<!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
@@ -611,10 +625,9 @@ ol{{margin:0;padding-left:20px}} ol li{{padding:6px 0;border-bottom:1px solid va
 {f'<div class=card><h2>What to do next</h2><ol>{tips}</ol></div>' if tips else ''}
 <div class=card><h2>Share your score</h2><div class=share><div class=cardwrap id=card>{card}</div>
 <div class=shareside><p class=why>The card shows only scores: no prompt text.</p>
-<div class=actions><button type=button class=btn id=dl>Download PNG</button><button type=button class="btn ghost" id=cp>Copy share text</button>
-<a class="btn ghost" id=sx href="{e(x_url)}" target=_blank rel="noopener noreferrer">Share on X</a><a class="btn ghost" id=sli href="{e(li_url)}" target=_blank rel="noopener noreferrer">Share on LinkedIn</a></div>
+<div class=actions><button type=button class=btn id=dl>Download PNG</button><button type=button class="btn ghost" id=cp>Copy share text</button>{share_links}</div>
 <p class=sharetext id=st>{e(share)}</p>
-<p class=why>Download the PNG first, then attach it to your post. Share on LinkedIn copies the share text, so you can paste it.</p></div></div></div>
+<p class=why>{share_note}</p></div></div></div>
 <div class=card><h2>By agent · automatic signals</h2><div class=tw><table>
 <colgroup><col style="width:34%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:14%"></colgroup>
 <thead><tr><th>Agent</th><th class=num>Prompts</th><th class=num>Sessions</th><th class=num>Rubber %</th><th class=num>Repeat %</th><th class=num>Bare pastes</th></tr></thead><tbody>{agents}</tbody></table></div></div>
@@ -633,8 +646,7 @@ function cardPng(cb) {{
 }}
 document.getElementById("dl").addEventListener("click", () => cardPng(b => {{
   const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "meat-proxy-score.png"; a.click(); }}));
-document.getElementById("sli").addEventListener("click", () => {{ try {{ navigator.clipboard.writeText(document.getElementById("st").textContent); }} catch (_) {{}} }});
-document.getElementById("cp").addEventListener("click", e => navigator.clipboard.writeText(document.getElementById("st").textContent)
+{sli_js}document.getElementById("cp").addEventListener("click", e => navigator.clipboard.writeText(document.getElementById("st").textContent)
   .then(() => {{ e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy share text", 1500); }}));
 </script></body></html>"""
 
@@ -716,7 +728,10 @@ def selftest():
     page = render_html({**d, "flag_counts": {k: 0 for k in ("rubber", "repeat", "paste", "bare_paste", "delegate")},
                         "steering_events": {"interrupts": 0, "interrupt_redirects": 0, "rejections": 0, "rejection_reasons": 0},
                         "auq_recommended": 0, "auq_count": 0, "by_project": {}, "sessions": 1}, {}, 28, {k: 50 for k in METRICS})
-    assert "https://x.com/intent/post?text=I+scored+28%2F100" in page and "share-offsite/?url=https%3A%2F%2Fgithub.com%2Flinostar" in page
+    if EDITION == "directory":
+        assert "x.com" not in page and "linkedin" not in page.lower() and "--marketplace" not in svg
+    else:
+        assert "https://x.com/intent/post?text=I+scored+28%2F100" in page and "share-offsite/?url=https%3A%2F%2Fgithub.com%2Flinostar" in page
     print("selftest ok")
 
 

@@ -28,7 +28,6 @@ All files stay on your computer, in `<config>/meat-proxy-detector-reports/` when
 | `<timestamp>/report.html` | The report. It contains parts of your prompts. |
 | `<timestamp>/card.svg` | The share card: only scores, dates and the prompt count, with no prompt text |
 | `history.jsonl` | Your past scores, for the trend |
-| `engine/engine-<version>.py` | Directory edition only: the analysis engine that Claude generates from the plugin's spec |
 
 The plugin never deletes these files by itself. You can delete them at any time.
 

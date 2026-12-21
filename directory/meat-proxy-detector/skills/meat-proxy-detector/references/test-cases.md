@@ -1,4 +1,4 @@
-# Test cases (spec version 1.2.3)
+# Test cases (spec version 1.2.4)
 
 The run-time engine MUST pass every case below before it reports any number. Expected values come from the reference implementation. Implement each table as assertions in a `selftest --refs DIR` command. If a case fails, fix the engine and run all cases again.
 
@@ -254,8 +254,8 @@ HTML report: <TMP>/run/report.html
 Score card:  <TMP>/run/card.svg  (PNG download button in the HTML report)
 ```
 
-- `report.html` SHA-256: `e91d5f17f3d30aebb17aa13088ee80ffe8f1db50fc7809bc516bfbe15cb213a0`
-- `card.svg` SHA-256: `bba9a118109b84951ef921ff508956f1fb65087f094e5fbd940ce2a528a7886e`
+- `report.html` SHA-256: `17fce3246836dfb2e141bd58ebfbbb90107339c74b7e86bbac25b110fb9ff0d6`
+- `card.svg` SHA-256: `248999df4bceb0eb6f03aae85a6776f5736562a9f4353b61e0c22519a53d29f5`
 
 ### G2
 
@@ -291,8 +291,8 @@ HTML report: <TMP>/run/report.html
 Score card:  <TMP>/run/card.svg  (PNG download button in the HTML report)
 ```
 
-- `report.html` SHA-256: `74ec0fe67b37b5b89c8cead05162e1ce0e528cfc38e22c07496cb4a4e577a6c4`
-- `card.svg` SHA-256: `e818b08f7cebca4f1218e567e3a8b2e38207d61d2d2a6d52a3996308c330b477`
+- `report.html` SHA-256: `7f32b3493b0f63e7980d56ef2e1fc65f5f59d05dad2ba4eff9cc7511b0566701`
+- `card.svg` SHA-256: `6d84ffeac1d25b3a33d4253ee53a42d4eb85bff82866e9c59243db7c98ee4df4`
 
 ## 9. Codex fixture
 

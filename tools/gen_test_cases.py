@@ -4,9 +4,10 @@ import importlib.util, json, os, subprocess, sys, tempfile, types
 # usage: python3 tools/gen_test_cases.py skills/meat-proxy-detector/scripts/meat_proxy_detector.py \
 #        directory/meat-proxy-detector/skills/meat-proxy-detector/references/test-cases.md
 ref, out = sys.argv[1], sys.argv[2]
+os.environ["MPD_EDITION"] = "directory"   # expected values are the directory edition's output
 spec = importlib.util.spec_from_file_location("m", ref); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 J = lambda x: json.dumps(x, ensure_ascii=False)
-L = ["# Test cases (spec version 1.2.3)", "",
+L = ["# Test cases (spec version 1.2.4)", "",
      "The run-time engine MUST pass every case below before it reports any number. Expected values come from the reference implementation. "
      "Implement each table as assertions in a `selftest --refs DIR` command. If a case fails, fix the engine and run all cases again.", ""]
 

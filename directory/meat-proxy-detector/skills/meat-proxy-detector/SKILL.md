@@ -10,25 +10,24 @@ A "meat proxy" is a human who only relays: pastes tasks and errors, types "conti
 
 Default scope: all projects, all supported agents (Claude Code and Codex), last 7 days. Pass the user's arguments through to `extract`. Cursor and Antigravity history is not readable (encrypted or undocumented formats).
 
-This version ships **no executable code**. The agent running this skill builds the analysis engine on the user's machine from the exact rules in `references/spec.md`, proves it against `references/test-cases.md`, and caches it. Tell the user this on the first run.
+This version ships **no executable code**. The agent running this skill builds the analysis engine on the user's machine from the exact rules in `references/spec.md`, proves it against `references/test-cases.md`, and uses it for this run only. Tell the user this at the start.
 
 ## Steps
 
-`SKILL_DIR` = this skill's base directory. `REPORTS` = `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/meat-proxy-detector-reports` when you are Claude Code, else `$HOME/.meat-proxy-detector/reports`. `ENGINE` = `$REPORTS/engine/engine-1.2.3.py`.
+`SKILL_DIR` = this skill's base directory. `REPORTS` = `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/meat-proxy-detector-reports` when you are Claude Code, else `$HOME/.meat-proxy-detector/reports`. `WORK` = a new temporary folder for this run (`mktemp -d`). `ENGINE` = `$WORK/engine.py`.
 
-0. **Engine (once per spec version).**
-   - If `$ENGINE` exists, run `python3 -I $ENGINE selftest --refs $SKILL_DIR/references`. If it prints `selftest ok`, use it and go to step 1.
-   - Otherwise tell the user: "First run: building the analysis engine from the spec (one time)." Read `$SKILL_DIR/references/spec.md` and `$SKILL_DIR/references/test-cases.md` in full. Write `$ENGINE`: one Python 3.9+ file, standard library only, no network access, with the commands `extract`, `report` and `selftest` exactly as spec section 15 describes.
+0. **Engine (every run).**
+   - Tell the user: "Building the analysis engine from the spec." Read `$SKILL_DIR/references/spec.md` and `$SKILL_DIR/references/test-cases.md` in full. Write `$ENGINE`: one Python 3.9+ file, standard library only, no network access, with the commands `extract`, `report` and `selftest` exactly as spec section 15 describes.
    - `selftest` MUST implement **every** case in `test-cases.md` as an assertion, including the end-to-end fixtures (sections 7 and 9) and the golden report (section 8) in temporary folders, and print `selftest ok` only when all pass.
    - Run `python3 -I $ENGINE selftest --refs $SKILL_DIR/references`. If it fails, fix the engine and run it again until it passes. Never report a number from an engine that has not passed.
-   - Put this first line in the engine: `# meat-proxy-detector engine, spec 1.2.3, generated from references/spec.md`.
+   - Put this first line in the engine: `# meat-proxy-detector engine, spec 1.2.4, generated from references/spec.md`.
 
 1. Extract signals:
    ```bash
    OUT="$REPORTS/$(date +%Y%m%d-%H%M)"
    python3 -I $ENGINE extract --out $OUT/data.json <the user's arguments>
    ```
-   If the result has 0 prompts, tell the user and stop.
+   If the result has 0 prompts, tell the user, delete `$WORK` and stop.
 
    **Quick mode:** if the arguments include `--quick`, skip steps 2 and 3. Run step 4 without `--judgments`. Quick mode scores only the automatic metrics, in a few seconds and with no LLM judging. Tell the user that a run without `--quick` gives the full score.
 
@@ -50,6 +49,8 @@ This version ships **no executable code**. The agent running this skill builds t
    python3 -I $ENGINE report --data $OUT/data.json --judgments $OUT/judgments.json --html $OUT/report.html --refs $SKILL_DIR/references
    ```
    The report also writes `$OUT/card.svg` (a share card with scores only, no prompt text) and adds the run to `$REPORTS/history.jsonl`. It prints a `Trend:` line that compares this run with the last comparable run (same `--project`, same `--source`, same mode).
+
+   Delete `$WORK` (`rm -rf "$WORK"`). Do not keep the engine.
 
    Show the terminal table to the user (state that 100 = fully a meat proxy), then the `Agents:` line and the `Trend:` line, then the top 3 tips. Give the HTML path and offer `open $OUT/report.html`. Tell the user that the report has a **Share your score** section with a "Download PNG" button and a share text.
 

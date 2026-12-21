@@ -11,7 +11,7 @@ This is the edition for Anthropic's plugin directory. It **ships no executable c
 - An overall **meat-proxy score** from 0 to 100. **100 = fully a meat proxy**, 0 = in full control.
 - 10 metric scores from 0 to 100 (higher = better human input): intent clarity, context contribution, own words vs. relay, feedback specificity, decision ownership, steering, critical verification, rubber-stamp avoidance, loop avoidance and scope control.
 - A trend against your last comparable run.
-- An HTML report and a share card (scores only, no prompt text) with a "Download PNG" button and Share on X / LinkedIn buttons.
+- An HTML report and a share card (scores only, no prompt text) with a "Download PNG" button and a copy button for the share text.
 
 ## Usage
 
@@ -29,9 +29,9 @@ Other parameters: `--source all|claude|codex` (default `all`), `--since YYYY-MM-
 | Item | Detail |
 |---|---|
 | Shipped files | `SKILL.md`, the rules (`references/spec.md`), the test cases (`references/test-cases.md`), the HTML report template as a Markdown reference (`references/report-template.md`), and the share card template as a Markdown reference (`references/card-template.md`). No scripts, HTML files or binaries. |
-| Code that runs | On the first run, the agent that runs the skill writes a Python analysis engine (standard library only, no network access) from `references/spec.md`. The engine writes the HTML report from the template in `references/report-template.md`; the report's small inline script only powers the PNG download, the copy button and the info popovers. The agent runs the test cases against it, and uses it only after all of them pass. The engine is saved as `<reports>/engine/engine-<spec version>.py`. You can read it, and you can delete it at any time; the agent builds it again on the next run. The agent asks for your permission before it runs commands, as usual. |
+| Code that runs | On each run, the agent that runs the skill writes a Python analysis engine (standard library only, no network access) from `references/spec.md`. The engine writes the HTML report from the template in `references/report-template.md`; the report's small inline script only powers the PNG download, the copy button and the info popovers. The agent runs the test cases against it, and uses it only after all of them pass. The engine lives in a temporary folder for that run only, and the agent deletes it at the end of the run. Nothing is installed. The agent asks for your permission before it runs commands, as usual. |
 | Reads | Your local Claude Code session files (`<config>/projects/*/*.jsonl`; `<config>` is `CLAUDE_CONFIG_DIR`, or `~/.claude`) and Codex session files (`<codex>/sessions/`, `<codex>/archived_sessions/`; `<codex>` is `CODEX_HOME`, or `~/.codex`). Choose with `--source all\|claude\|codex`. |
-| Writes | `<reports>` is `<config>/meat-proxy-detector-reports` in Claude Code, or `~/.meat-proxy-detector/reports` in other agents. Reports in `<reports>/<timestamp>/` (`data.json`, `judgments.json`, `report.html`, `card.svg`), the score history `history.jsonl`, and the engine. Nothing else. |
+| Writes | `<reports>` is `<config>/meat-proxy-detector-reports` in Claude Code, or `~/.meat-proxy-detector/reports` in other agents. Reports in `<reports>/<timestamp>/` (`data.json`, `judgments.json`, `report.html`, `card.svg`), and the score history `history.jsonl`. Nothing else. |
 | Sends | No network requests and no telemetry. Up to 150 prompt samples go to the agent that runs the skill, in your own session, for the judgment metrics. With `--quick`, no samples go to the agent. |
 
 Reports contain parts of your prompts. Do not share them without a review. The share card contains only scores, dates and the prompt count.

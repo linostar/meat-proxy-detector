@@ -131,9 +131,9 @@ Outside Claude Code, reports go to `~/.meat-proxy-detector/reports/`. Codex's de
 | Edition | Where | How it computes |
 |---|---|---|
 | **Script edition** (this marketplace and npx) | Repo root | A shipped, tested Python script. Exact and fast from the first run. |
-| **Directory edition** (Anthropic's plugin directory) | `directory/meat-proxy-detector/` | Ships no executable code. On the first run, the agent builds the engine from a written spec and test cases, proves it, and caches it. The results are the same as the script edition. |
+| **Directory edition** (Anthropic's plugin directory) | `directory/meat-proxy-detector/` | Ships no executable code. On each run, the agent builds the engine from a written spec and test cases in a temporary folder, proves it, and deletes it after the run. The scores are the same as the script edition. The report and card have no Share on X / LinkedIn links and no install command (directory policy). |
 
-Both editions use the same rules, scores, report and card.
+Both editions use the same rules and scores. The directory edition leaves the share links and the install command out of the report and card.
 
 ## Usage
 
