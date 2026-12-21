@@ -6,9 +6,9 @@ import importlib.util, json, os, subprocess, sys, tempfile, types
 ref, out = sys.argv[1], sys.argv[2]
 spec = importlib.util.spec_from_file_location("m", ref); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 J = lambda x: json.dumps(x, ensure_ascii=False)
-L = ["# Test cases (spec version 1.2.2)", "",
+L = ["# Test cases (spec version 1.2.3)", "",
      "The run-time engine MUST pass every case below before it reports any number. Expected values come from the reference implementation. "
-     "Implement each table as assertions in a `selftest --assets DIR` command. If a case fails, fix the engine and run all cases again.", ""]
+     "Implement each table as assertions in a `selftest --refs DIR` command. If a case fails, fix the engine and run all cases again.", ""]
 
 # 1. human_text
 L += ["## 1. `human_text(entry)`", "", "`null` = interrupt, `\"\"` = not human.", "", "| # | entry (JSON) | expected |", "|---|---|---|"]
@@ -169,7 +169,7 @@ JUDG = {"intent_clarity": {"score": 70, "why": "Clear goal with a done-check.", 
         "scope_control": {"score": 65, "why": "Limits the change to the header row.", "examples": []},
         "summary": "Clear goals & real decisions <but> few checks.", "tips": ["Ask for test output.", "Say why you reject a tool call."]}
 L += ["## 8. Golden report", "",
-      "Use the `data.json` from section 7. Write the judgments below to `judgments.json`. Run `report` twice, each time with a new empty temporary folder `<tmp>` and `--history <tmp>/history.jsonl --html <tmp>/run/report.html --assets <the skill's assets folder>`:", "",
+      "Use the `data.json` from section 7. Write the judgments below to `judgments.json`. Run `report` twice, each time with a new empty temporary folder `<tmp>` and `--history <tmp>/history.jsonl --html <tmp>/run/report.html --refs <the skill's references folder>`:", "",
       "- **G1 (full):** with `--judgments judgments.json`.",
       "- **G2 (quick):** without `--judgments`.", "",
       "In the terminal output, replace `<tmp>` with the literal text `<TMP>` before you compare. The files MUST match the SHA-256 hashes byte for byte.", "",

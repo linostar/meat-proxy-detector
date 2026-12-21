@@ -199,12 +199,12 @@ docs/
   card.png, report.png  # README screenshots
   demo/                 # fictional demo data for the screenshots
 directory/meat-proxy-detector/   # directory edition: a separate plugin, no scripts
-  .claude-plugin/plugin.json, icon.png
+  .claude-plugin/plugin.json   # no icon: the directory allows no images
   skills/meat-proxy-detector/
     SKILL.md            # step 0 builds and tests the engine
     references/spec.md, test-cases.md
     references/report-template.md   # HTML report template, as Markdown
-    assets/card-template.svg
+    references/card-template.md     # share card template, as Markdown
 tools/
   build_templates.py    # builds the directory edition's templates from the script
   gen_test_cases.py     # builds references/test-cases.md from the script

@@ -1,6 +1,6 @@
-# Test cases (spec version 1.2.2)
+# Test cases (spec version 1.2.3)
 
-The run-time engine MUST pass every case below before it reports any number. Expected values come from the reference implementation. Implement each table as assertions in a `selftest --assets DIR` command. If a case fails, fix the engine and run all cases again.
+The run-time engine MUST pass every case below before it reports any number. Expected values come from the reference implementation. Implement each table as assertions in a `selftest --refs DIR` command. If a case fails, fix the engine and run all cases again.
 
 ## 1. `human_text(entry)`
 
@@ -210,7 +210,7 @@ Expected decisions (`auq`):
 
 ## 8. Golden report
 
-Use the `data.json` from section 7. Write the judgments below to `judgments.json`. Run `report` twice, each time with a new empty temporary folder `<tmp>` and `--history <tmp>/history.jsonl --html <tmp>/run/report.html --assets <the skill's assets folder>`:
+Use the `data.json` from section 7. Write the judgments below to `judgments.json`. Run `report` twice, each time with a new empty temporary folder `<tmp>` and `--history <tmp>/history.jsonl --html <tmp>/run/report.html --refs <the skill's references folder>`:
 
 - **G1 (full):** with `--judgments judgments.json`.
 - **G2 (quick):** without `--judgments`.

@@ -1,3 +1,10 @@
+# Share card template
+
+The engine writes the share card from this template. The template is the text inside the single `svg` fenced block below: everything after the line `` ```svg `` up to, but not including, the newline before the closing `` ``` `` line. The template has no final newline.
+
+The `{{NAME}}` placeholders are described in `spec.md`, section 14.
+
+```svg
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="Roboto,'Google Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
 <rect width="1200" height="630" fill="#141218"/>
 <rect x="40" y="40" width="540" height="436" rx="28" fill="#211F26"/>
@@ -17,3 +24,4 @@
 <text x="130" y="542" font-size="18" fill="#E6E0E9" font-family="'Roboto Mono',ui-monospace,SFMono-Regular,Menlo,monospace">{{INSTALL}}</text>
 <text x="130" y="570" font-size="15" fill="#D0BCFF">{{SITE}}</text>
 </svg>
+```

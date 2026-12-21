@@ -1,4 +1,4 @@
-# Engine specification (spec version 1.2.2)
+# Engine specification (spec version 1.2.3)
 
 This is the exact specification of the analysis engine. Claude implements it at run time as a Python 3.9+ program that uses only the standard library. The implementation must pass every case in `test-cases.md` before it reports any number.
 
@@ -210,7 +210,7 @@ The score line uses `bar(overall)`. `bar(v)` = 20 characters: `round(v/100×20)`
 
 ## 13. HTML report (`references/report-template.md`)
 
-The template is the text of the single `html` fenced block in `references/report-template.md`: everything after the line `` ```html `` up to, but not including, the newline before the closing `` ``` `` line. Read it from `<--assets>/../references/report-template.md`.
+The template is the text of the single `html` fenced block in `references/report-template.md`: everything after the line `` ```html `` up to, but not including, the newline before the closing `` ``` `` line. Read it from `<--refs>/report-template.md`.
 
 Replace each placeholder. HTML-escape all text from data (`html.escape`, quote=True).
 
@@ -276,7 +276,9 @@ Auto descriptions:
 <svg class=spark width=160 height=40 viewBox="0 0 160 40" role=img aria-label="Score trend: A, B, C"><polyline points="X+5,Y …" fill=none stroke="var(--accent)" stroke-width=2 /><circle cx="LASTX+5" cy="LASTY" r=3 fill="var(--accent)"/></svg>
 ```
 
-## 14. Share card (`assets/card-template.svg`)
+## 14. Share card (`references/card-template.md`)
+
+The template is the text of the single `svg` fenced block in `references/card-template.md`, read the same way as the report template. Read it from `<--refs>/card-template.md`.
 
 Write it as `card.svg` in the run folder, and also put it in the report.
 
@@ -302,5 +304,5 @@ The card contains only scores, dates and the prompt count. It MUST NOT contain p
 | Command | Arguments |
 |---|---|
 | `extract` | `--out PATH` (required), `--days N`, `--since`, `--until`, `--project`, `--sample N`, `--source all\|claude\|codex`, `--quick` |
-| `report` | `--data PATH` (required), `--html PATH` (required), `--assets DIR` (required: the skill's `assets` folder with `card-template.svg`; the report template is in the sibling `references` folder), `--judgments PATH`, `--history PATH` |
-| `selftest` | `--assets DIR` (required: needed for the golden report test) |
+| `report` | `--data PATH` (required), `--html PATH` (required), `--refs DIR` (required: the skill's `references` folder, with `report-template.md` and `card-template.md`), `--judgments PATH`, `--history PATH` |
+| `selftest` | `--refs DIR` (required: needed for the golden report test) |

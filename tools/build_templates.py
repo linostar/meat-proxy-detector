@@ -2,7 +2,7 @@
 
 usage: python3 tools/build_templates.py
 writes: directory/meat-proxy-detector/skills/meat-proxy-detector/references/report-template.md
-        directory/meat-proxy-detector/skills/meat-proxy-detector/assets/card-template.svg
+        directory/meat-proxy-detector/skills/meat-proxy-detector/references/card-template.md
 """
 import importlib.util, os, re
 
@@ -54,5 +54,13 @@ body = re.sub(r'\{c\["([a-z_]+)"\]\}', lambda mm: m.M3[mm.group(1)], body)
 body = tokenize(body, [("{tone}", "TONE"), ("{overall}", "OVERALL"), ("{chip_w}", "CHIP_WIDTH"), ("{band}", "BAND"),
                        ("{e(sub)}", "SUBTITLE"), ("{''.join(rows)}", "METRIC_ROWS"), ("{e(INSTALL)}", "INSTALL"), ("{SITE}", "SITE")])
 assert "{" not in body and "}" not in body, "unmapped expression in render_card"
-open(os.path.join(OUT, "assets/card-template.svg"), "w", encoding="utf-8").write(re.sub(r"@@([A-Z_]+)@@", r"{{\1}}", body))
+card = re.sub(r"@@([A-Z_]+)@@", r"{{\1}}", body)
+assert "```" not in card and not card.endswith("\n")
+open(os.path.join(OUT, "references/card-template.md"), "w", encoding="utf-8").write(
+    "# Share card template\n\n"
+    "The engine writes the share card from this template. The template is the text inside the single `svg` fenced block below: "
+    "everything after the line `` ```svg `` up to, but not including, the newline before the closing `` ``` `` line. "
+    "The template has no final newline.\n\n"
+    "The `{{NAME}}` placeholders are described in `spec.md`, section 14.\n\n"
+    f"```svg\n{card}\n```\n")
 print("templates written")
